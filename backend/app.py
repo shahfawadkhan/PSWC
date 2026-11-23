@@ -4,6 +4,7 @@ from werkzeug.exceptions import HTTPException
 
 from pswc.config import MAX_UPLOAD_BYTES
 from pswc.routes import bp
+from pswc.store import NotFound
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
@@ -17,8 +18,11 @@ app.register_blueprint(bp)
 
 @app.errorhandler(Exception)
 def fail(e):
-    if isinstance(e, HTTPException):
-        return e
+    """Every error goes back to the page as JSON {error}, so it can show the message."""
+    if isinstance(e, HTTPException):          # e.g. 413 upload too large, 404 unknown address
+        return jsonify(error=e.description), e.code
+    if isinstance(e, NotFound):
+        return jsonify(error=e.args[0]), 404
     return jsonify(error=str(e)), 400
 
 

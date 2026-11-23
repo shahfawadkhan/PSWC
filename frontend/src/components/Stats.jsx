@@ -5,6 +5,7 @@ export default function Stats({ ds, zone }) {
     [`Start (${Z})`, ds[`start_${zone}`].slice(0, 19)], [`End (${Z})`, ds[`end_${zone}`].slice(0, 19)],
     ["Sampling", `${ds.sampling_s.toFixed(3)} s`], ["Gaps", ds.gaps],
     ["Missing", Object.entries(ds.missing).map(([k, v]) => `${k}:${v}`).join(" ")],
+    ...(ds.duplicates ? [["Duplicate times dropped", ds.duplicates.toLocaleString()]] : []),
   ];
   return (
     <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">

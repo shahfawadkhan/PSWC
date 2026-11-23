@@ -6,32 +6,27 @@ import pandas as pd
 from flask import Blueprint, jsonify, request, send_file
 
 from .cleaning import METHODS, clean_column, noise
-from .config import LT_OFFSET_HOURS, MAX_DAYS, STATIONS
+from .config import LT_OFFSET_HOURS, MAX_DAYS, STATIONS, UNITS
 from .plotdata import decimate, pack
 from .readers import load
 from .store import get, put
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
-
 def _zone():
     """Time zone the page wants to see: 'utc' or 'lt' (Pakistan local time = UTC + 5)."""
     z = request.args.get("zone", "utc").lower()
     return z if z in ("utc", "lt") else "utc"
 
-
 def _offset(zone):
     return pd.Timedelta(hours=LT_OFFSET_HOURS) if zone == "lt" else pd.Timedelta(0)
-
 
 def _pad_seconds(o, sm):
     """Extra data taken around a selected range so the window edges are not distorted."""
     return 1.5 * max(o.get("window_s") or 0, sm.get("window_s") or 0, 5 * (sm.get("halflife_s") or 0))
 
-
 def _suffix(ops):
     return "clsm" if {"cl", "sm"} <= ops else "cl" if "cl" in ops else "sm" if "sm" in ops else ""
-
 
 def _summary(i, d):
     df, lt = d["raw"], _offset("lt")
@@ -42,29 +37,26 @@ def _summary(i, d):
     return dict(id=i, instrument=d["kind"], native=d["native"], station=d["station"], station_name=STATIONS.get(d["station"]),
                 rows=len(df), start_utc=str(df.index[0]), end_utc=str(df.index[-1]),
                 start_lt=str(df.index[0] + lt), end_lt=str(df.index[-1] + lt), sampling_s=dt, columns=list(df.columns),
-                missing={c: int(df[c].isna().sum()) for c in df.columns}, gaps=int(big.sum()), files=files, max_days=MAX_DAYS[d["kind"]])
-
+                missing={c: int(df[c].isna().sum()) for c in df.columns}, gaps=int(big.sum()), files=files, max_days=MAX_DAYS[d["kind"]],
+                units={c: UNITS.get(c, "") for c in df.columns}, duplicates=d["duplicates"])
 
 @bp.get("/methods")
 def methods():
     return jsonify(METHODS)
 
-
 @bp.get("/stations")
 def stations():
     return jsonify([{"code": c, "name": n} for c, n in STATIONS.items()])
 
-
 @bp.post("/upload")
 def upload():
     files = [(f.filename, f.read()) for f in request.files.getlist("files")]
-    kind, native, df, spans, guess = load(files, request.form.get("instrument", "auto"))
+    kind, native, df, spans, guess, dups = load(files, request.form.get("instrument", "auto"))
     pick = request.form.get("station", "auto")
     code = guess if pick == "auto" else pick
-    d = {"raw": df, "clean": None, "mask": None, "kind": kind, "native": native, "files": spans, "ops": set(),
+    d = {"raw": df, "clean": None, "mask": None, "kind": kind, "native": native, "files": spans, "ops": set(), "duplicates": dups,
          "station": code if code in STATIONS else None}          # data is stored in UTC
     return jsonify(_summary(put(d), d))
-
 
 @bp.post("/datasets/<i>/process")
 def process(i):
@@ -93,12 +85,11 @@ def process(i):
         else:
             x, m = clean_column(s, o, sm)
             d["clean"][c], d["mask"][c] = x, m
-        report.append({"column": c, "outliers": int(m.sum()), "outlier_pct": round(100 * float(m.mean()), 3) if len(m) else 0.0,
+        report.append({"column": c, "unit": UNITS.get(c, ""), "outliers": int(m.sum()), "outlier_pct": round(100 * float(m.mean()), 3) if len(m) else 0.0,
                        "noise_before": noise(s), "noise_after": noise(x)})
     if o.get("method", "none") != "none": d["ops"].add("cl")
     if sm.get("method", "none") != "none": d["ops"].add("sm")
     return jsonify(report=report, ops=sorted(d["ops"]))
-
 
 @bp.post("/datasets/<i>/reset")
 def reset(i):
@@ -106,7 +97,6 @@ def reset(i):
     d["clean"] = d["mask"] = None
     d["ops"] = set()
     return jsonify(ok=True)
-
 
 @bp.get("/datasets/<i>/series")
 def series(i):
@@ -131,7 +121,6 @@ def series(i):
         hit = hit.iloc[:: max(1, len(hit) // 1500)]
         out["out"] = pack(hit.index + off, hit.to_numpy(float))
     return jsonify(out)
-
 
 @bp.get("/datasets/<i>/csv")
 def csv(i):

@@ -29,7 +29,7 @@ export default function PlotCard({ ds, zone, col, setCol, data, onRelayout, onGr
           uirevision: `${ds.id}${col}${zone}${win.start}${win.end}`,
           margin: { l: 75, r: 20, t: 45, b: 50 }, paper_bgcolor: "rgba(0,0,0,0)",
           xaxis: { title: zone.toUpperCase(), range: [win.start, win.end] },
-          yaxis: { title: `${col} (nT)`, exponentformat: "none", tickformat: "~f", hoverformat: ".2f" },   // plain numbers: no "k", no commas
+          yaxis: { title: ds.units?.[col] ? `${col} (${ds.units[col]})` : col, exponentformat: "none", tickformat: "~f", hoverformat: ".2f" },   // plain numbers: no "k", no commas
           legend: { orientation: "h" },
         }}
         config={{ displaylogo: false }} />

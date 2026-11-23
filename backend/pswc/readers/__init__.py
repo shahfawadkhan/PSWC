@@ -32,8 +32,18 @@ def guess_station(kind, sel):
     return None
 
 
+def _read(kind, name, raw):
+    """Read one file; an error names the file, so the user knows which upload is wrong."""
+    try:
+        return READERS[kind](name, raw)
+    except Exception as e:
+        raise ValueError(f"Could not read '{name}' as a {kind.upper()} file: {e}. "
+                         f"Check that the file is from this instrument (or set Instrument to auto-detect).") from e
+
+
 def load(files, instrument):
-    """Returns kind, native zone, one UTC table, a list of the files (name, start, end, rows) and a station guess."""
+    """Returns kind, native zone, one UTC table, a list of the files (name, start, end, rows), a station guess
+    and the number of duplicate timestamps dropped (rows found in more than one file; the first one is kept)."""
     items = []
     for name, raw in files:                                      # expand zips
         if name.lower().endswith(".zip"):
@@ -47,7 +57,7 @@ def load(files, instrument):
         raise ValueError(f"Could not work out one instrument type (found: {sorted(kinds) or 'none'}). Pick it manually.")
     kind = kinds.pop()
     sel = [(n.replace("\\", "/").split("/")[-1], r) for n, r in items if detect(n) == kind or instrument != "auto"]
-    parts = [(n, READERS[kind](n, r)) for n, r in sel]
+    parts = [(n, _read(kind, n, r)) for n, r in sel]
     parts = [(n, p) for n, p in parts if len(p)]
     if not parts:
         raise ValueError("No data rows found in the uploaded files.")
@@ -56,7 +66,8 @@ def load(files, instrument):
     spans = sorted(({"name": n, "start": p.index.min() - shift, "end": p.index.max() - shift, "rows": len(p)} for n, p in parts),
                    key=lambda f: f["start"])
     df = pd.concat([p for _, p in parts]).sort_index()
-    df = df[~df.index.duplicated()]
+    dup = df.index.duplicated()
+    df = df[~dup]
     df.index = (df.index - shift).astype("datetime64[ns]")       # stored internally in UTC
     df.index.name = "time_utc"
-    return kind, native, df.astype(float), spans, guess_station(kind, sel)
+    return kind, native, df.astype(float), spans, guess_station(kind, sel), int(dup.sum())
