@@ -3,4 +3,33 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { @apply bg-slate-50 text-slate-800 antialiased; }
+body {
+  background: #F6F7F9;                                            /* off-white canvas (same as "canvas" in tailwind.config.js) */
+  color: #1e293b;
+  font-family: Inter, ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; }
+
+/* faint graph-paper dots behind the main area */
+.dotgrid { background-color: #F6F7F9; background-image: radial-gradient(#dfe4ec 1px, transparent 1px); background-size: 22px 22px; }
+
+/* flowing magnetic field lines (welcome illustration) */
+.flow { stroke-dasharray: 3 7; animation: flow 2.6s linear infinite; }
+.flow-slow { animation-duration: 4s; }
+@keyframes flow { to { stroke-dashoffset: -40; } }
+.live-dot { animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .flow, .live-dot { animation: none; } }
+
+/* Plotly toolbar: lighter so it does not cover the data */
+.js-plotly-plot .modebar { background: transparent !important; }
+.js-plotly-plot .modebar-btn path { fill: #94a3b8 !important; }
+.js-plotly-plot .modebar-btn:hover path, .js-plotly-plot .modebar-btn.active path { fill: #1F4B99 !important; }

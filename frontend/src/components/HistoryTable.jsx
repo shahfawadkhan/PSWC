@@ -1,24 +1,52 @@
-import { cardCls } from "../ui";
+import { Icon } from "../icons";
+import { card } from "../ui";
 
-const heads = ["Run", "Outliers", "Smoothing", "Range", "Column", "Removed", "%", "Noise before", "Noise after", "Unit"];
+const heads = [["Run"], ["Outliers"], ["Smoothing"], ["Range"], ["Column"], ["Removed", 1], ["%", 1], ["Noise before", 1], ["Noise after", 1], ["Change", 1], ["Unit"]];
+const badge = (m, tone) => m === "none"
+  ? <span className="text-slate-300">—</span>
+  : <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${tone}`}>{m}</span>;
 
 export default function HistoryTable({ history }) {
   return (
-    <div className={cardCls}>
-      <h2 className="mb-2 text-sm font-semibold text-slate-800">Run history</h2>
-      {!history.length && <p className="text-xs text-slate-500">Apply a cleaning method to see results here. Compare runs to choose the best settings.</p>}
+    <div className={`${card} overflow-hidden`}>
+      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600"><Icon name="table" /></span>
+          <h2 className="text-sm font-semibold text-slate-900">Run history</h2>
+          {history.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{history.length}</span>}
+        </div>
+        <span className="text-xs text-slate-500">Compare runs to choose the best settings</span>
+      </div>
+      {!history.length && <p className="px-5 py-6 text-center text-sm text-slate-500">Apply a cleaning method to see results here.</p>}
       {history.length > 0 && (
-        <div className="overflow-auto">
+        <div className="max-h-[420px] overflow-auto">
           <table className="w-full text-sm">
-            <thead><tr className="bg-blue-50 text-left text-xs text-blue-900">{heads.map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>
-              {[...history].reverse().flatMap((h) => h.report.map((r) => (
-                <tr key={`${h.n}${r.column}`} className="border-b border-slate-100 text-slate-700">
-                  <td className="px-3 py-1.5">{h.n}</td><td className="px-3 py-1.5">{h.outlier.method}</td><td className="px-3 py-1.5">{h.smooth.method}</td><td className="px-3 py-1.5">{h.range ? `${h.range.start.slice(5, 16)} to ${h.range.end.slice(5, 16)}` : "whole data"}</td>
-                  <td className="px-3 py-1.5">{r.column}</td><td className="px-3 py-1.5">{r.outliers}</td><td className="px-3 py-1.5">{r.outlier_pct}</td>
-                  <td className="px-3 py-1.5">{r.noise_before?.toFixed(3)}</td><td className="px-3 py-1.5">{r.noise_after?.toFixed(3)}</td><td className="px-3 py-1.5">{r.unit}</td>
-                </tr>
-              )))}
+            <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur">
+              <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500">
+                {heads.map(([h, right]) => <th key={h} className={`whitespace-nowrap px-4 py-2.5 font-semibold ${right ? "text-right" : ""}`}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {[...history].reverse().flatMap((h) => h.report.map((r, j) => {
+                const ch = r.noise_before ? (100 * (r.noise_after - r.noise_before)) / r.noise_before : null;
+                return (
+                  <tr key={`${h.n}${r.column}`} className={`text-slate-700 hover:bg-brand-50/30 ${j === 0 ? "border-t border-slate-200" : ""}`}>
+                    <td className="px-4 py-2 font-semibold tabular-nums text-slate-900">{j === 0 ? `#${h.n}` : ""}</td>
+                    <td className="px-4 py-2">{badge(h.outlier.method, "bg-rose-50 text-rose-700")}</td>
+                    <td className="px-4 py-2">{badge(h.smooth.method, "bg-brand-50 text-brand-700")}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-xs tabular-nums text-slate-500">{h.range ? `${h.range.start.slice(5, 16)} → ${h.range.end.slice(5, 16)}` : "whole data"}</td>
+                    <td className="px-4 py-2 font-semibold">{r.column}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.outliers.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.outlier_pct}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.noise_before?.toFixed(3)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.noise_after?.toFixed(3)}</td>
+                    <td className={`px-4 py-2 text-right text-xs font-semibold tabular-nums ${ch == null ? "" : ch < -0.5 ? "text-emerald-600" : ch > 0.5 ? "text-amber-600" : "text-slate-400"}`}>
+                      {ch == null ? "" : `${ch > 0 ? "+" : ""}${ch.toFixed(1)}%`}
+                    </td>
+                    <td className="px-4 py-2 text-xs text-slate-500">{r.unit}</td>
+                  </tr>
+                );
+              }))}
             </tbody>
           </table>
         </div>

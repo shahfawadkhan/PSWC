@@ -11,6 +11,7 @@ import FileBar from "./components/FileBar";
 import PlotCard from "./components/PlotCard";
 import HistoryTable from "./components/HistoryTable";
 import Welcome from "./components/Welcome";
+import { Icon } from "./icons";
 
 export default function App() {
   const [methods, setMethods] = useState(null);
@@ -33,7 +34,9 @@ export default function App() {
   const [rEnd, setREnd] = useState("");
   const [zoom, setZoom] = useState(null);
   const [history, setHistory] = useState([]);
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(null);           // { column: series } for the columns being plotted
+  const [view, setView] = useState("single");       // "single" = one component, "stacked" = all components in panels
+  const req = useRef(0);                            // ignores answers to older plot requests
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
@@ -58,10 +61,15 @@ export default function App() {
     }
   }
 
+  const shown = !ds ? [] : view === "stacked" ? ds.columns.filter((c) => c !== "Temp") : col ? [col] : [];
   const loadSeries = (range) => {
-    if (ds && col && win) getSeries(ds.id, col, range || [win.start, win.end], zone).then(setData).catch((e) => setError(e.message));
+    if (!ds || !win || !shown.length) return;
+    const n = ++req.current, r = range || [win.start, win.end];
+    Promise.all(shown.map((c) => getSeries(ds.id, c, r, zone)))
+      .then((a) => { if (n === req.current) setData(Object.fromEntries(shown.map((c, i) => [c, a[i]]))); })
+      .catch((e) => setError(e.message));
   };
-  useEffect(() => { setZoom(null); loadSeries(null); }, [ds, col, zone, win && win.start, win && win.end]);
+  useEffect(() => { setZoom(null); loadSeries(null); }, [ds, col, view, zone, win && win.start, win && win.end]);
   useEffect(() => { if (version) loadSeries(zoom); }, [version]);
 
   const run = async (job) => {
@@ -106,7 +114,7 @@ export default function App() {
   if (ds) {
     const inWin = ds.files.filter((f) => f[`end_${zone}`].slice(0, 19) >= win.start && f[`start_${zone}`].slice(0, 19) <= win.end);
     const label = !inWin.length ? ds.files[fileIdx].name : inWin.length === 1 ? inWin[0].name : `${inWin[0].name} ... ${inWin[inWin.length - 1].name} (${inWin.length} files)`;
-    title = `${ds.station || ds.instrument.toUpperCase()} | ${label} | ${win.start.slice(0, 16)} to ${win.end.slice(0, 16)} (${zone.toUpperCase()})`;
+    title = `<b>${ds.station || ds.instrument.toUpperCase()}</b> | ${label}<br>${win.start.slice(0, 16)} to ${win.end.slice(0, 16)} (${zone.toUpperCase()})`;
   }
 
   const onRelayout = (ev) => {            // zoom: remember the range and ask the backend for finer detail
@@ -124,7 +132,10 @@ export default function App() {
   const code = ds ? ds.station || ds.instrument.toUpperCase() : "";
   const day8 = (s) => s.slice(0, 10).replaceAll("-", "");
   const base = !ds ? "" : mode === "file" && days === 1 ? ds.files[fileIdx].name.replace(/\.[^.]+$/, "") : `${code}_${day8(win.start)}_${day8(addSeconds(win.end, -1))}_${zone.toUpperCase()}`;
-  const onPng = () => Plotly.downloadImage(graph.current, { format: "png", width: 1600, height: 800, scale: 1, filename: `${base}_${suffix}_${col}` });
+  const onPng = () => Plotly.downloadImage(graph.current, { format: "png", width: 1600, height: view === "stacked" ? Math.max(800, 300 * shown.length) : 800, scale: 1,
+    filename: `${base}_${suffix}_${view === "stacked" ? shown.join("") : col}` });
+  // legend name of the processed line: says what was applied
+  const procLabel = ops.includes("cl") && ops.includes("sm") ? "outliers removed + smoothed" : ops.includes("sm") ? "smoothed" : "outliers removed";
 
   const onSaveSettings = () => {
     const blob = new Blob([JSON.stringify({ instrument: ds.instrument, station: ds.station, file_time: ds.native, time_shown: zone.toUpperCase(), columns: cols, outlier, smooth, history: history.map((h) => ({ outlier: h.outlier, smooth: h.smooth, range: h.range })) }, null, 2)], { type: "application/json" });
@@ -135,23 +146,33 @@ export default function App() {
   return (
     <div className="flex h-screen flex-col">
       <Header ds={ds} busy={busy} zone={zone} />
-      <div className="grid min-h-0 flex-1 grid-cols-[340px_1fr]">
-        <aside className="overflow-auto border-r border-slate-200 bg-slate-100/70 p-4">
-          <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, zone, setZone: chooseZone, onUpload, busy }} />
-          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun: history.length > 0 }} />
-          <ExportPanel {...{ ds, zone, mode, days, fileIdx, win, onPng, onSaveSettings }} hasRun={history.length > 0} hasPlot={!!data} />
+      <div className="grid min-h-0 flex-1 grid-cols-[360px_1fr]">
+        <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
+          <div className="relative">
+            {/* timeline line joining the three steps (shows in the gaps between the cards) */}
+            <div className="absolute bottom-10 left-[34px] top-10 border-l-2 border-dashed border-brand-200" />
+            <div className="relative space-y-0">
+              <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, zone, setZone: chooseZone, onUpload, busy }} />
+              <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun: history.length > 0 }} />
+              <ExportPanel {...{ ds, zone, mode, days, fileIdx, win, onPng, onSaveSettings }} hasRun={history.length > 0} hasPlot={!!data} />
+            </div>
+          </div>
         </aside>
-        <main className="overflow-auto p-5">
+        <main className="dotgrid overflow-auto px-6 py-5">
           {error && (
-            <div onClick={() => setError("")} className="mb-4 cursor-pointer rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700">
-              {error} <span className="text-xs font-normal">(click to dismiss)</span>
+            <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-card">
+              <Icon name="alert" className="mt-0.5 h-4 w-4 flex-none text-rose-500" />
+              <span className="flex-1 font-medium">{error}</span>
+              <button onClick={() => setError("")} className="rounded-md p-0.5 text-rose-400 transition hover:bg-rose-100 hover:text-rose-700" aria-label="Dismiss">
+                <Icon name="x" className="h-4 w-4" />
+              </button>
             </div>
           )}
           {!ds && <Welcome />}
           {ds && (<>
             <Stats ds={ds} zone={zone} />
             <FileBar {...{ ds, fileIdx, chooseFile, mode, chooseMode, days, chooseDays, step, canPrev, canNext }} />
-            <PlotCard ds={ds} zone={zone} col={col} setCol={setCol} data={data} onRelayout={onRelayout} onGraph={(gd) => (graph.current = gd)} title={title} win={win} />
+            <PlotCard {...{ ds, zone, col, setCol, view, setView, shown, data, onRelayout, title, win, procLabel }} onGraph={(gd) => (graph.current = gd)} />
             <HistoryTable history={history} />
           </>)}
         </main>

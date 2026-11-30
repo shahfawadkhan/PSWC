@@ -1,6 +1,30 @@
-// Shared Tailwind class names.
-export const cardCls = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
-export const inputCls = "w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
-export const selectCls = "rounded-md border border-slate-300 bg-white px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
-export const primaryBtn = "mt-4 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50";
-export const ghostBtn = "mt-2 w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-left text-sm text-slate-700 hover:border-blue-400 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-45";
+// Shared Tailwind class names: every card, input and button uses these, so the look stays consistent.
+export const card = "rounded-2xl border border-slate-200/80 bg-white shadow-card";
+export const cardCls = `${card} p-5`;
+
+export const labelCls = "mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500";
+export const hintCls = "text-xs leading-relaxed text-slate-500";
+
+const field = "rounded-lg border border-slate-200 bg-white text-sm text-slate-800 shadow-sm transition "
+  + "hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 "
+  + "disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+export const selectCls = `${field} h-9 px-2.5`;
+export const inputCls = `${field} h-9 w-28 px-2.5 text-right tabular-nums`;
+export const textInputCls = `${field} h-9 w-full px-2.5 tabular-nums placeholder:text-slate-400`;
+
+export const primaryBtn = "inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white "
+  + "shadow-sm transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-200 "
+  + "disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none";
+export const secondaryBtn = "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium "
+  + "text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 "
+  + "focus-visible:ring-brand-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white";
+export const ghostBtn = `${secondaryBtn} w-full`;
+
+// segmented control (UTC/LT, File/24 h, Single/Stacked ...)
+export const segWrap = "inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5";
+export const seg = (on) => `rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+  on ? "bg-white text-brand-700 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800"}`;
+
+// toggle chips (columns, components)
+export const chip = (on) => `rounded-full border px-3 py-1 text-xs font-semibold transition ${
+  on ? "border-brand-600 bg-brand-600 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700"}`;

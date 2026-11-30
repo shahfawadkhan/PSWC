@@ -1,17 +1,58 @@
-export default function Header({ ds, busy, zone }) {
-  const chips = ds ? [...(ds.station ? [ds.station] : []), ds.instrument.toUpperCase(), `${ds.rows.toLocaleString()} rows`, `Data in ${zone.toUpperCase()}`] : [];
+import { useEffect, useState } from "react";
+import { Logo, Spinner } from "../icons";
+import { LT_OFFSET_H } from "../time";
+
+// Live UTC and Pakistan local time, like an operations-room clock.
+function Clocks() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
+  const hms = (d) => d.toISOString().slice(11, 19);
+  const lt = new Date(now.getTime() + LT_OFFSET_H * 3600e3);
   return (
-    <header className="flex h-16 flex-none items-center justify-between bg-blue-700 px-6 text-white shadow">
-      <div className="flex items-center gap-3">
-        <div className="grid h-9 w-9 place-items-center rounded-lg bg-white text-lg font-bold text-blue-700">P</div>
-        <div>
-          <h1 className="text-base font-semibold leading-tight">PSWC</h1>
-          <p className="text-xs text-blue-100">Outlier removal and smoothing (Current Progress)</p>
+    <div className="flex items-center rounded-xl border border-slate-200 bg-white shadow-sm">
+      <span className="flex items-center gap-1.5 border-r border-slate-100 px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-600">
+        <span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-500" /> Live
+      </span>
+      {[["UTC", now], ["LT", lt]].map(([k, d]) => (
+        <div key={k} className="px-3 py-1.5 leading-tight">
+          <div className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">{k}{k === "LT" ? " · UTC+5" : ""}</div>
+          <div className="font-mono text-[13.5px] font-semibold tabular-nums text-slate-800">{hms(d)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function Header({ ds, busy, zone }) {
+  const chips = ds ? [
+    ds.station && ["Station", ds.station],
+    ["Instrument", ds.instrument.toUpperCase()],
+    ["Rows", ds.rows.toLocaleString()],
+    ["Shown in", zone === "lt" ? "LT" : "UTC"],
+  ].filter(Boolean) : [];
+  return (
+    <header className="relative z-20 flex h-[72px] flex-none items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-6 backdrop-blur">
+      <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand-800 via-brand-500 to-sky-400" />
+      <div className="flex min-w-0 items-center gap-3.5">
+        <Logo className="h-11 w-11 flex-none" />
+        <div className="min-w-0 leading-tight">
+          <div className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand-600">Pakistan Space Weather Center</div>
+          <h1 className="text-[18px] font-semibold tracking-tight text-slate-900">Magnetometer Data Processing</h1>
+          <p className="truncate text-[11.5px] text-slate-500">Outlier removal and smoothing · Current progress (Phase-I)</p>
         </div>
       </div>
-      <div className="flex gap-2 text-xs">
-        {busy && <span className="rounded-full bg-white px-3 py-1 font-semibold text-blue-700">Working...</span>}
-        {chips.map((c) => <span key={c} className="rounded-full bg-blue-600 px-3 py-1">{c}</span>)}
+      <div className="flex items-center gap-2">
+        {busy && (
+          <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
+            <Spinner className="h-3.5 w-3.5" /> Working…
+          </span>
+        )}
+        {chips.map(([k, v]) => (
+          <span key={k} className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs xl:inline-flex">
+            <span className="text-slate-500">{k}</span><span className="font-mono font-semibold tabular-nums text-slate-800">{v}</span>
+          </span>
+        ))}
+        <Clocks />
       </div>
     </header>
   );
