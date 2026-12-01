@@ -23,7 +23,23 @@ function Clocks() {
   );
 }
 
-export default function Header({ ds, busy, zone }) {
+// Whether the processing server (backend) can be reached.
+function ServerStatus({ server, onRetry }) {
+  const s = {
+    checking: ["bg-slate-50 text-slate-600 ring-slate-200", "bg-slate-400 live-dot", "Connecting…"],
+    waking: ["bg-amber-50 text-amber-700 ring-amber-200", "bg-amber-500 live-dot", "Server waking up…"],
+    online: ["bg-emerald-50 text-emerald-700 ring-emerald-200", "bg-emerald-500", "Server online"],
+    offline: ["bg-rose-50 text-rose-700 ring-rose-200", "bg-rose-500", "Server offline"],
+  }[server];
+  return (
+    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${s[0]}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${s[1]}`} />{s[2]}
+      {server === "offline" && <button onClick={onRetry} className="ml-1 underline underline-offset-2 hover:text-rose-900">Retry</button>}
+    </span>
+  );
+}
+
+export default function Header({ ds, busy, zone, server, onRetry }) {
   const chips = ds ? [
     ds.station && ["Station", ds.station],
     ["Instrument", ds.instrument.toUpperCase()],
@@ -42,6 +58,7 @@ export default function Header({ ds, busy, zone }) {
         </div>
       </div>
       <div className="flex items-center gap-2">
+        {server && <ServerStatus server={server} onRetry={onRetry} />}
         {busy && (
           <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
             <Spinner className="h-3.5 w-3.5" /> Working…

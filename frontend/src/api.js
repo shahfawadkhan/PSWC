@@ -1,12 +1,33 @@
 // All calls to the backend. Set VITE_API_URL when the backend is on another address.
 export const API = import.meta.env.VITE_API_URL || "";
 
+// The hosted backend sleeps after ~15 min without use and needs up to a minute to wake.
+// While it wakes, the browser only sees "Failed to fetch" (or a 502/503/504), so those are reported as a NetworkError.
+export class NetworkError extends Error {}
+const WAKE_MSG = "Cannot reach the processing server. It may be waking up after being idle (this can take up to a minute). Please try again shortly.";
+
 const request = async (path, opts) => {
-  const r = await fetch(API + path, opts);
+  let r;
+  try { r = await fetch(API + path, opts); }
+  catch { throw new NetworkError(WAKE_MSG); }
+  if (r.status >= 502 && r.status <= 504) throw new NetworkError(WAKE_MSG);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
   return j;
 };
+
+// Keep asking until the server answers (or give up after maxMs). onWaiting() is called once if the first try fails.
+export async function wakeServer(onWaiting, maxMs = 120000) {
+  const t0 = Date.now();
+  for (let i = 0; ; i++) {
+    try { return await request("/api/methods"); }
+    catch (e) {
+      if (!(e instanceof NetworkError) || Date.now() - t0 > maxMs) throw e;
+      if (i === 0 && onWaiting) onWaiting();
+      await new Promise((res) => setTimeout(res, 4000));
+    }
+  }
+}
 
 export const getMethods = () => request("/api/methods");
 export const getStations = () => request("/api/stations");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getMethods, getSeries, getStations, processRun, resetCleaning, uploadFiles } from "./api";
+import { getMethods, getSeries, getStations, processRun, resetCleaning, uploadFiles, wakeServer, NetworkError } from "./api";
 import Plotly from "plotly.js-basic-dist-min";
 import { addDays, addSeconds } from "./time";
 import Header from "./components/Header";
@@ -11,7 +11,7 @@ import FileBar from "./components/FileBar";
 import PlotCard from "./components/PlotCard";
 import HistoryTable from "./components/HistoryTable";
 import Welcome from "./components/Welcome";
-import { Icon } from "./icons";
+import { Icon, Spinner } from "./icons";
 
 export default function App() {
   const [methods, setMethods] = useState(null);
@@ -44,9 +44,14 @@ export default function App() {
   const graph = useRef(null);                   // the plot element, used for the PNG export
   const [ops, setOps] = useState([]);           // what was applied: "cl" (outliers) and/or "sm" (smoothing)
 
+  const [server, setServer] = useState("checking");    // "checking" | "waking" | "online" | "offline"
+  const connect = () => wakeServer(() => setServer("waking"))
+    .then((m) => { setMethods(m); setServer("online"); getStations().then(setStations).catch(() => {}); return true; })
+    .catch((e) => { setServer("offline"); setError(e.message); return false; });
   useEffect(() => {
-    getMethods().then(setMethods).catch((e) => setError(e.message));
-    getStations().then(setStations).catch(() => {});
+    connect();
+    const keepAwake = setInterval(() => getMethods().catch(() => {}), 10 * 60 * 1000);   // stops the server sleeping while the page is open
+    return () => clearInterval(keepAwake);
   }, []);
 
   // The time window shown in the plot (strings in the shown zone)
@@ -79,7 +84,14 @@ export default function App() {
   };
 
   const onUpload = () => run(async () => {
-    const d = await uploadFiles(files, instrument, station);
+    let d;
+    try { d = await uploadFiles(files, instrument, station); }
+    catch (e) {                                   // server asleep: wait for it, then send the files once more
+      if (!(e instanceof NetworkError)) throw e;
+      setServer("waking");
+      if (!(await connect())) throw e;
+      d = await uploadFiles(files, instrument, station);
+    }
     setDs(d); setZone(d.native.toLowerCase()); setFileIdx(0); setMode("file"); setDays(1); setDayShift(0);
     setCols(d.columns.filter((c) => c !== "Temp")); setCol(d.columns[0]);
     setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" });
@@ -145,7 +157,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col">
-      <Header ds={ds} busy={busy} zone={zone} />
+      <Header ds={ds} busy={busy} zone={zone} server={server} onRetry={() => { setError(""); setServer("checking"); connect(); }} />
       <div className="grid min-h-0 flex-1 grid-cols-[360px_1fr]">
         <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
           <div className="relative">
@@ -159,6 +171,12 @@ export default function App() {
           </div>
         </aside>
         <main className="dotgrid overflow-auto px-6 py-5">
+          {server === "waking" && (
+            <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-card">
+              <Spinner className="mt-0.5 h-4 w-4 flex-none text-amber-600" />
+              <span><b className="font-semibold">Waking up the processing server…</b> It sleeps after 15 minutes without use and takes up to a minute to start. This page will continue on its own.</span>
+            </div>
+          )}
           {error && (
             <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-card">
               <Icon name="alert" className="mt-0.5 h-4 w-4 flex-none text-rose-500" />
