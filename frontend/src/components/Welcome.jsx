@@ -35,7 +35,6 @@ function FieldIllustration() {
       <circle cx={cx} cy={cy} r={R} fill="url(#earth)" />
       <path d={`M${cx - R + 6} ${cy - 6} q ${R - 6} -10 ${2 * R - 12} 0 M${cx - R + 4} ${cy + 8} q ${R - 4} -8 ${2 * R - 8} 0`} stroke="#fff" strokeOpacity=".25" fill="none" />
       <circle cx={cx + 9} cy={cy - 10} r="3" fill="#F59E0B" />
-      <text x={cx + 15} y={cy - 14} fontSize="9" fill="#0F172A" fontFamily="Inter, sans-serif" fontWeight="600">Sonmiani</text>
       <text x="8" y="56" fontSize="8.5" fill="#B45309" fontFamily="Inter, sans-serif" fontWeight="600" letterSpacing=".08em">SOLAR WIND</text>
     </svg>
   );
