@@ -39,15 +39,7 @@ export function Spinner({ className = "h-4 w-4" }) {
   );
 }
 
-// PSWC mark: the Earth with magnetic field lines
+// Official Pakistan Space Weather Centre logo (frontend/public/pswc-logo.png).
 export function Logo({ className = "h-10 w-10" }) {
-  return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#1F4B99" />
-      <path d="M20 14.5C11 7 3.5 13.5 9.5 20S20 20 20 20M20 14.5c9-7.5 16.5-1 10.5 5.5S20 20 20 20" stroke="#fff" strokeWidth="1.6" fill="none" opacity=".55" />
-      <path d="M20 25.5c-9 7.5-16.5 1-10.5-5.5M20 25.5c9 7.5 16.5 1 10.5-5.5" stroke="#fff" strokeWidth="1.6" fill="none" opacity=".55" />
-      <circle cx="20" cy="20" r="5.5" fill="#fff" />
-      <path d="M15 19.5c2.5-1.5 7.5-1.5 10 0" stroke="#1F4B99" strokeWidth="1.2" fill="none" opacity=".5" />
-    </svg>
-  );
+  return <img src="/pswc-logo.png" alt="Pakistan Space Weather Centre" className={`${className} object-contain`} draggable="false" />;
 }

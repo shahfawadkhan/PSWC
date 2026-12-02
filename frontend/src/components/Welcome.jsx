@@ -22,9 +22,9 @@ export default function Welcome() {
       <div className="relative grid gap-10 p-8 lg:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.4fr)] xl:p-10">
         <div className="flex flex-col justify-center">
           <div className="flex items-center gap-4">
-            <Logo className="h-12 w-12 flex-none" />
+            <Logo className="h-20 w-20 flex-none" />
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600">Pakistan Space Weather Center</div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600">Pakistan Space Weather Centre</div>
               <h2 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-900">Magnetometer data processing</h2>
             </div>
           </div>

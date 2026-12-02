@@ -39,9 +39,9 @@ export default function Header({ busy, zone, setZone, server, onRetry }) {
     <header className="relative z-20 flex h-[68px] flex-none items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
       <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand-800 via-brand-500 to-sky-400" />
       <div className="flex min-w-0 items-center gap-3.5">
-        <Logo className="h-10 w-10 flex-none" />
+        <Logo className="h-12 w-12 flex-none" />
         <div className="min-w-0 leading-tight">
-          <div className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand-600">Pakistan Space Weather Center</div>
+          <div className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand-600">Pakistan Space Weather Centre</div>
           <h1 className="text-[17px] font-semibold tracking-tight text-slate-900">Magnetometer Data Processing</h1>
         </div>
       </div>
