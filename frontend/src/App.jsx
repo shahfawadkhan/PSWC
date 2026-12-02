@@ -6,11 +6,12 @@ import Header from "./components/Header";
 import UploadPanel from "./components/UploadPanel";
 import CleanPanel from "./components/CleanPanel";
 import ExportPanel from "./components/ExportPanel";
-import Stats from "./components/Stats";
+import Stats, { DatasetDetails } from "./components/Stats";
 import FileBar from "./components/FileBar";
 import PlotCard from "./components/PlotCard";
 import HistoryTable from "./components/HistoryTable";
 import Welcome from "./components/Welcome";
+import { Connector } from "./components/Section";
 import { Icon, Spinner } from "./icons";
 
 export default function App() {
@@ -44,6 +45,7 @@ export default function App() {
   const graph = useRef(null);                   // the plot element, used for the PNG export
   const [ops, setOps] = useState([]);           // what was applied: "cl" (outliers) and/or "sm" (smoothing)
 
+  const [details, setDetails] = useState(false);       // dataset details side panel
   const [server, setServer] = useState("checking");    // "checking" | "waking" | "online" | "offline"
   const connect = () => wakeServer(() => setServer("waking"))
     .then((m) => { setMethods(m); setServer("online"); getStations().then(setStations).catch(() => {}); return true; })
@@ -157,18 +159,14 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col">
-      <Header ds={ds} busy={busy} zone={zone} server={server} onRetry={() => { setError(""); setServer("checking"); connect(); }} />
+      <Header busy={busy} zone={zone} setZone={chooseZone} server={server} onRetry={() => { setError(""); setServer("checking"); connect(); }} />
       <div className="grid min-h-0 flex-1 grid-cols-[360px_1fr]">
         <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
-          <div className="relative">
-            {/* timeline line joining the three steps (shows in the gaps between the cards) */}
-            <div className="absolute bottom-10 left-[34px] top-10 border-l-2 border-dashed border-brand-200" />
-            <div className="relative space-y-0">
-              <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, zone, setZone: chooseZone, onUpload, busy }} />
-              <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun: history.length > 0 }} />
-              <ExportPanel {...{ ds, zone, mode, days, fileIdx, win, onPng, onSaveSettings }} hasRun={history.length > 0} hasPlot={!!data} />
-            </div>
-          </div>
+          <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, onUpload, busy }} />
+          <Connector done={!!ds} />
+          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun: history.length > 0 }} />
+          <Connector done={history.length > 0} />
+          <ExportPanel {...{ ds, zone, mode, days, fileIdx, win, onPng, onSaveSettings }} hasRun={history.length > 0} hasPlot={!!data} />
         </aside>
         <main className="dotgrid overflow-auto px-6 py-5">
           {server === "waking" && (
@@ -188,7 +186,8 @@ export default function App() {
           )}
           {!ds && <Welcome />}
           {ds && (<>
-            <Stats ds={ds} zone={zone} />
+            <Stats ds={ds} zone={zone} onDetails={() => setDetails(true)} />
+            {details && <DatasetDetails ds={ds} zone={zone} onClose={() => setDetails(false)} />}
             <FileBar {...{ ds, fileIdx, chooseFile, mode, chooseMode, days, chooseDays, step, canPrev, canNext }} />
             <PlotCard {...{ ds, zone, col, setCol, view, setView, shown, data, onRelayout, title, win, procLabel }} onGraph={(gd) => (graph.current = gd)} />
             <HistoryTable history={history} />

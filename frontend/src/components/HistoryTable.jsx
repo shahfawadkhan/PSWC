@@ -15,7 +15,6 @@ export default function HistoryTable({ history }) {
           <h2 className="text-sm font-semibold text-slate-900">Run history</h2>
           {history.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{history.length}</span>}
         </div>
-        <span className="text-xs text-slate-500">Compare runs to choose the best settings</span>
       </div>
       {!history.length && <p className="px-5 py-6 text-center text-sm text-slate-500">Apply a cleaning method to see results here.</p>}
       {history.length > 0 && (

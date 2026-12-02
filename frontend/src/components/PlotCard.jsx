@@ -79,7 +79,7 @@ export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-600"><Icon name="activity" /></span>
-          <h2 className="text-sm font-semibold text-slate-900">Plot</h2>
+          <h2 className="text-sm font-semibold text-slate-900" title="Drag to zoom, double-click to reset">Plot</h2>
           <div className={segWrap}>
             <button className={seg(view === "single")} onClick={() => setView("single")}>Single</button>
             <button className={seg(view === "stacked")} onClick={() => setView("stacked")}>Stacked</button>
@@ -91,9 +91,6 @@ export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, 
           </div>
         )}
       </div>
-      <p className="mt-2 text-xs text-slate-500">
-        Grey = raw · blue = after cleaning ({procLabel}) · red = removed points. Drag to zoom, double-click to reset{view === "stacked" ? "; panels share one time axis" : ""}.
-      </p>
       {cols.length > 0 && <Readouts cols={cols} data={data} units={ds.units} />}
       <div className="mt-3 overflow-hidden rounded-xl border border-slate-100">
         <Plot data={traces} layout={layout} onRelayout={onRelayout} onInitialized={(f, gd) => onGraph(gd)} onUpdate={(f, gd) => onGraph(gd)}

@@ -8,7 +8,7 @@ export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, 
   const toggle = (c) => setCols(cols.includes(c) ? cols.filter((x) => x !== c) : [...cols, c]);
   const Z = zone.toUpperCase();
   return (
-    <Section n="2" title="Clean" subtitle="Remove outliers, then smooth" disabled={!ready} done={hasRun}>
+    <Section n="2" title="Clean" disabled={!ready} done={hasRun}>
       {!ready && <p className={hintCls}>Upload a file first.</p>}
       {ready && (<>
         <span className={labelCls}>Columns</span>
@@ -41,7 +41,7 @@ export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, 
                 <button type="button" className={`${secondaryBtn} h-8 text-xs`} disabled={!zoom} onClick={useZoom}>Use plot zoom</button>
                 <button type="button" className={`${secondaryBtn} h-8 text-xs`} onClick={useWindow}>Use plot window</button>
               </div>
-              <p className={hintCls}>Only this part is changed. The rest of the cleaned data is kept, so you can clean several parts one after another.</p>
+              <p className={hintCls}>Only this part changes; earlier cleaning elsewhere is kept.</p>
             </div>
           )}
         </div>
