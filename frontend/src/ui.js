@@ -1,3 +1,7 @@
+// Instrument names shown to users (the keys are the internal codes used by the backend).
+export const INSTRUMENT_NAMES = { ned: "Xianhuashun", didd: "dIdD", lama: "LAMA", gfgm: "GFGM" };
+export const instName = (k) => INSTRUMENT_NAMES[k] || String(k).toUpperCase();
+
 // Shared Tailwind class names: every card, input and button uses these, so the look stays consistent.
 export const card = "rounded-2xl border border-slate-200/80 bg-white shadow-card";
 export const cardCls = `${card} p-5`;

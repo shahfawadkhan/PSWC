@@ -12,6 +12,7 @@ import PlotCard from "./components/PlotCard";
 import HistoryTable from "./components/HistoryTable";
 import Welcome from "./components/Welcome";
 import { Connector } from "./components/Section";
+import { instName } from "./ui";
 import { Icon, Spinner } from "./icons";
 
 export default function App() {
@@ -128,7 +129,7 @@ export default function App() {
   if (ds) {
     const inWin = ds.files.filter((f) => f[`end_${zone}`].slice(0, 19) >= win.start && f[`start_${zone}`].slice(0, 19) <= win.end);
     const label = !inWin.length ? ds.files[fileIdx].name : inWin.length === 1 ? inWin[0].name : `${inWin[0].name} ... ${inWin[inWin.length - 1].name} (${inWin.length} files)`;
-    title = `<b>${ds.station || ds.instrument.toUpperCase()}</b> | ${label}<br>${win.start.slice(0, 16)} to ${win.end.slice(0, 16)} (${zone.toUpperCase()})`;
+    title = `<b>${ds.station || instName(ds.instrument)}</b> | ${label}<br>${win.start.slice(0, 16)} to ${win.end.slice(0, 16)} (${zone.toUpperCase()})`;
   }
 
   const onRelayout = (ev) => {            // zoom: remember the range and ask the backend for finer detail
@@ -143,7 +144,7 @@ export default function App() {
 
   // PNG of the plot, named like the ASCII file: original name + _cl / _sm / _clsm (raw: _raw) + column
   const suffix = ops.includes("cl") && ops.includes("sm") ? "clsm" : ops.includes("cl") ? "cl" : ops.includes("sm") ? "sm" : "raw";
-  const code = ds ? ds.station || ds.instrument.toUpperCase() : "";
+  const code = ds ? ds.station || instName(ds.instrument) : "";
   const day8 = (s) => s.slice(0, 10).replaceAll("-", "");
   const base = !ds ? "" : mode === "file" && days === 1 ? ds.files[fileIdx].name.replace(/\.[^.]+$/, "") : `${code}_${day8(win.start)}_${day8(addSeconds(win.end, -1))}_${zone.toUpperCase()}`;
   const onPng = () => Plotly.downloadImage(graph.current, { format: "png", width: 1600, height: view === "stacked" ? Math.max(800, 300 * shown.length) : 800, scale: 1,

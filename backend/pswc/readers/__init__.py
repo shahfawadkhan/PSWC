@@ -4,7 +4,7 @@ import zipfile
 
 import pandas as pd
 
-from ..config import LT_OFFSET_HOURS, NATIVE_ZONE
+from ..config import INSTRUMENT_NAMES, LT_OFFSET_HOURS, NATIVE_ZONE
 from .didd import read_didd
 from .gfgm import read_gfgm
 from .lama import read_lama
@@ -37,7 +37,7 @@ def _read(kind, name, raw):
     try:
         return READERS[kind](name, raw)
     except Exception as e:
-        raise ValueError(f"Could not read '{name}' as a {kind.upper()} file: {e}. "
+        raise ValueError(f"Could not read '{name}' as a {INSTRUMENT_NAMES[kind]} file: {e}. "
                          f"Check that the file is from this instrument (or set Instrument to auto-detect).") from e
 
 

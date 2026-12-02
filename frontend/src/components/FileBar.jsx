@@ -1,5 +1,5 @@
 import { Icon } from "../icons";
-import { card, selectCls, segWrap, seg } from "../ui";
+import { card, selectCls, segWrap, seg, instName } from "../ui";
 
 const nav = "inline-flex h-9 items-center gap-1.5 px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
 
@@ -26,11 +26,11 @@ export default function FileBar({ ds, fileIdx, chooseFile, mode, chooseMode, day
         <label className="flex items-center gap-2">
           <span className="font-medium">Days</span>
           <select className={selectCls} value={days} onChange={(e) => chooseDays(Number(e.target.value))} disabled={ds.max_days === 1}
-            title={ds.max_days === 1 ? `Max 1 day for ${ds.instrument.toUpperCase()}: very large files` : undefined}>
+            title={ds.max_days === 1 ? `Max 1 day for ${instName(ds.instrument)}: very large files` : undefined}>
             {Array.from({ length: ds.max_days }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        {ds.max_days === 1 && <span className="text-slate-400">max 1 for {ds.instrument.toUpperCase()}</span>}
+        {ds.max_days === 1 && <span className="text-slate-400">max 1 for {instName(ds.instrument)}</span>}
       </div>
     </div>
   );

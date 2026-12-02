@@ -1,12 +1,11 @@
 """HTTP routes (the 'doors' the web page calls)."""
 import io
-
 import numpy as np
 import pandas as pd
 from flask import Blueprint, jsonify, request, send_file
 
 from .cleaning import METHODS, clean_column, noise
-from .config import LT_OFFSET_HOURS, MAX_DAYS, STATIONS, UNITS
+from .config import INSTRUMENT_NAMES, LT_OFFSET_HOURS, MAX_DAYS, STATIONS, UNITS
 from .plotdata import decimate, pack
 from .readers import load
 from .store import get, put
@@ -129,7 +128,7 @@ def csv(i):
     which, scope, off = request.args.get("which", "raw"), request.args.get("scope", "all"), _offset(zone)
     use_clean = which == "clean" and d["clean"] is not None
     df = d["clean"] if use_clean else d["raw"]
-    code = d["station"] or d["kind"].upper()
+    code = d["station"] or INSTRUMENT_NAMES[d["kind"]]
     if scope == "file":
         f = d["files"][int(request.args["file"])]
         df, base = df.loc[f["start"]:f["end"]], f["name"].rsplit(".", 1)[0]

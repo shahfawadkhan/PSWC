@@ -18,7 +18,8 @@ const gridFor = (y) => { if (!cache.has(y)) cache.set(y, fieldGrid(y)); return c
 const nowYear = Math.min(LAST_YEAR, new Date().getUTCFullYear());
 const fmt = (v) => Math.round(v).toLocaleString("en-US");
 
-export default function IgrfMap({ bare = false }) {
+// maxWidth (optional CSS value) limits the size, e.g. so the map fits the screen height.
+export default function IgrfMap({ bare = false, maxWidth }) {
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const [year, setYear] = useState(reduced ? nowYear : FIRST_YEAR);
   const [playing, setPlaying] = useState(!reduced);
@@ -61,7 +62,7 @@ export default function IgrfMap({ bare = false }) {
   };
 
   return (
-    <div className={bare ? "" : "rounded-2xl border border-slate-200 bg-white p-4 shadow-card"}>
+    <div className={`${bare ? "" : "rounded-2xl border border-slate-200 bg-white p-4 shadow-card"} mx-auto w-full`} style={maxWidth ? { maxWidth } : undefined}>
       <div className="flex items-start justify-between gap-3">
         <div className="leading-tight">
           <div className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-brand-600">{GENERATION} model simulation</div>
@@ -94,7 +95,7 @@ export default function IgrfMap({ bare = false }) {
         )}
       </div>
 
-      <div className="mt-2 flex h-2 overflow-hidden rounded-full">
+      <div className="mt-2.5 flex h-2 overflow-hidden rounded-full">
         {BANDS.map((c, k) => <span key={k} className="flex-1" style={{ background: `rgb(${c.join(",")})` }} />)}
       </div>
       <div className="mt-1 flex justify-between font-mono text-[10px] tabular-nums text-slate-500">
@@ -110,11 +111,8 @@ export default function IgrfMap({ bare = false }) {
         </button>
         <input type="range" min={FIRST_YEAR} max={LAST_YEAR} value={year} aria-label="Year"
           onChange={(e) => { setPlaying(false); setYear(Number(e.target.value)); }} className="h-1.5 flex-1 cursor-pointer accent-brand-600" />
-        <span className="font-mono text-[11px] tabular-nums text-slate-500">{FIRST_YEAR}–{LAST_YEAR}</span>
+        <span className="font-mono text-[11px] tabular-nums text-slate-500" title="Contours every 2,500 nT; labels mark the weakest and strongest field">{FIRST_YEAR}–{LAST_YEAR}</span>
       </div>
-      <p className="mt-2 text-[11px] text-slate-400">
-        Contours every 2,500 nT · labels: weakest and strongest field · {GENERATION} (IAGA) · coastlines: Natural Earth
-      </p>
     </div>
   );
 }

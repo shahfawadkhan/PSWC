@@ -12,7 +12,7 @@ export default function UploadPanel({ files, setFiles, instrument, setInstrument
   return (
     <Section n="1" title="Upload" done={!!ds}>
       <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
-        title="NED .csv · dIdD .mag · LAMA .SON · GFGM .txt · .zip"
+        title="Xianhuashun .csv · dIdD .mag · LAMA .SON · GFGM .txt · .zip"
         className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3.5 transition ${
           over ? "border-brand-400 bg-brand-50" : "border-slate-200 bg-slate-50/60 hover:border-brand-300 hover:bg-brand-50/40"}`}>
         <input type="file" multiple className="hidden" onChange={(e) => setFiles([...e.target.files])} />
@@ -28,7 +28,7 @@ export default function UploadPanel({ files, setFiles, instrument, setInstrument
         <label className="block">
           <span className={labelCls}>Instrument</span>
           <select className={`${selectCls} w-full`} value={instrument} onChange={(e) => setInstrument(e.target.value)}>
-            <option value="auto">Auto-detect</option><option value="ned">NED</option><option value="didd">dIdD</option>
+            <option value="auto">Auto-detect</option><option value="ned">Xianhuashun</option><option value="didd">dIdD</option>
             <option value="lama">LAMA</option><option value="gfgm">GFGM</option>
           </select>
         </label>

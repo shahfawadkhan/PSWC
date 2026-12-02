@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Icon } from "../icons";
-import { card } from "../ui";
+import { card, instName } from "../ui";
 
 const rate = (s) => (s < 1 ? `${(1 / s).toFixed(s < 0.1 ? 1 : 2)} Hz` : `${s.toFixed(s % 1 ? 3 : 0)} s`);
 const missingOf = (ds) => Object.entries(ds.missing).filter(([, v]) => v > 0);
@@ -21,7 +21,7 @@ export default function Stats({ ds, zone, onDetails }) {
   return (
     <div className={`${card} mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 text-sm`}>
       {item("Station", ds.station || "—")}
-      {item("Instrument", ds.instrument.toUpperCase())}
+      {item("Instrument", instName(ds.instrument))}
       {item("Rows", ds.rows.toLocaleString(), true)}
       {item("Rate", rate(ds.sampling_s), true)}
       {item(Z, `${ds[`start_${zone}`].slice(0, 16)} → ${ds[`end_${zone}`].slice(0, 16)}`, true)}
@@ -47,7 +47,7 @@ export function DatasetDetails({ ds, zone, onClose }) {
   const Z = zone.toUpperCase(), missing = missingOf(ds);
   const rows = [
     ["Station", ds.station ? `${ds.station} · ${ds.station_name}` : "Not set"],
-    ["Instrument", `${ds.instrument.toUpperCase()} (recorded in ${ds.native})`],
+    ["Instrument", `${instName(ds.instrument)} (recorded in ${ds.native})`],
     ["Rows", ds.rows.toLocaleString()],
     ["Files", ds.files.length],
     ["Sampling", `${rate(ds.sampling_s)} (${ds.sampling_s.toFixed(4)} s)`],
@@ -92,7 +92,7 @@ export function DatasetDetails({ ds, zone, onClose }) {
             </tbody>
           </table>
           <p className="mt-6 text-xs leading-relaxed text-slate-500">
-            Data is stored in UTC; LT = UTC + 5 (Pakistan). NED files are recorded in LT, other instruments in UTC.
+            Data is stored in UTC; LT = UTC + 5 (Pakistan). Xianhuashun files are recorded in LT, other instruments in UTC.
             Exported files are named after the original file plus _cl, _sm or _clsm (raw: _raw).
           </p>
         </div>
