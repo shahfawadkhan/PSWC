@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Logo, Spinner } from "../icons";
+import { Icon, Logo, Spinner } from "../icons";
 import { LT_OFFSET_H } from "../time";
 import { segWrap, seg } from "../ui";
 
@@ -34,7 +34,7 @@ function ServerStatus({ server, onRetry }) {
   );
 }
 
-export default function Header({ busy, zone, setZone, server, onRetry }) {
+export default function Header({ busy, zone, setZone, server, onRetry, onCdf }) {
   return (
     <header className="relative z-20 flex h-[68px] flex-none items-center justify-between gap-4 border-b border-slate-200 bg-white px-6">
       <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-brand-800 via-brand-500 to-sky-400" />
@@ -48,6 +48,9 @@ export default function Header({ busy, zone, setZone, server, onRetry }) {
       <div className="flex items-center gap-5">
         {busy && <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-700"><Spinner className="h-3.5 w-3.5" /> Working…</span>}
         {server && <ServerStatus server={server} onRetry={onRetry} />}
+        <button onClick={onCdf} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-brand-300 hover:text-brand-700">
+          <Icon name="database" className="h-3.5 w-3.5" /> CDF viewer
+        </button>
         <Clocks />
         <div className={segWrap} title="Time shown in plots, tables and exports (LT = UTC + 5)">
           {["utc", "lt"].map((z) => <button key={z} onClick={() => setZone(z)} className={`${seg(zone === z)} px-4`}>{z.toUpperCase()}</button>)}

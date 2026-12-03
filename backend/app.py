@@ -26,5 +26,5 @@ def fail(e):
     return jsonify(error=str(e)), 400
 
 
-if __name__ == "__main__":
-    app.run(port=5000, debug=False)
+if __name__ == "__main__":                      # local use only (the server uses gunicorn)
+    app.run(port=5000, debug=False, use_reloader=True)   # restarts itself when a backend file changes

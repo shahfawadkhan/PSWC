@@ -5,6 +5,7 @@ import zipfile
 import pandas as pd
 
 from ..config import INSTRUMENT_NAMES, LT_OFFSET_HOURS, NATIVE_ZONE
+from ..cdf import read_cdf
 from .didd import read_didd
 from .gfgm import read_gfgm
 from .lama import read_lama
@@ -51,17 +52,39 @@ def load(files, instrument):
                 items += [(m, z.read(m)) for m in z.namelist() if not m.endswith("/")]
         else:
             items.append((name, raw))
-    kinds = {detect(n) if instrument == "auto" else instrument for n, _ in items}
-    kinds.discard(None)
-    if len(kinds) != 1:
-        raise ValueError(f"Could not work out one instrument type (found: {sorted(kinds) or 'none'}). Pick it manually.")
-    kind = kinds.pop()
-    sel = [(n.replace("\\", "/").split("/")[-1], r) for n, r in items if detect(n) == kind or instrument != "auto"]
-    parts = [(n, _read(kind, n, r)) for n, r in sel]
+    base = lambda n: n.replace("\\", "/").split("/")[-1]
+    cdfs = [(n, r) for n, r in items if n.lower().endswith(".cdf")]
+    if cdfs:                                                     # CDF files (written by this portal or other ImagCDF files)
+        if len(cdfs) != len(items):
+            raise ValueError("Upload CDF files on their own, not mixed with other file types.")
+        kinds, stations, parts = set(), [], []
+        for n, r in cdfs:
+            try:
+                k, st, p = read_cdf(base(n), r)
+            except Exception as e:
+                raise ValueError(f"Could not read '{base(n)}' as a CDF file: {e}.") from e
+            kinds.add(k or (None if instrument == "auto" else instrument))
+            stations.append(st)
+            parts.append((base(n), p))
+        kinds.discard(None)
+        if len(kinds) != 1:
+            raise ValueError(f"Could not work out one instrument from the CDF files (found: {sorted(kinds) or 'none'}). Pick it manually.")
+        kind = kinds.pop()
+        guess = next((s for s in stations if s), None)
+        native = "UTC"                                           # CDF times are always UTC
+    else:
+        kinds = {detect(n) if instrument == "auto" else instrument for n, _ in items}
+        kinds.discard(None)
+        if len(kinds) != 1:
+            raise ValueError(f"Could not work out one instrument type (found: {sorted(kinds) or 'none'}). Pick it manually.")
+        kind = kinds.pop()
+        sel = [(base(n), r) for n, r in items if detect(n) == kind or instrument != "auto"]
+        parts = [(n, _read(kind, n, r)) for n, r in sel]
+        guess = guess_station(kind, sel)
+        native = NATIVE_ZONE[kind]                               # NED files are in LT, all others in UTC
     parts = [(n, p) for n, p in parts if len(p)]
     if not parts:
         raise ValueError("No data rows found in the uploaded files.")
-    native = NATIVE_ZONE[kind]                                   # NED files are in LT, all others in UTC
     shift = pd.Timedelta(hours=LT_OFFSET_HOURS if native == "LT" else 0)
     spans = sorted(({"name": n, "start": p.index.min() - shift, "end": p.index.max() - shift, "rows": len(p)} for n, p in parts),
                    key=lambda f: f["start"])
@@ -70,4 +93,4 @@ def load(files, instrument):
     df = df[~dup]
     df.index = (df.index - shift).astype("datetime64[ns]")       # stored internally in UTC
     df.index.name = "time_utc"
-    return kind, native, df.astype(float), spans, guess_station(kind, sel), int(dup.sum())
+    return kind, native, df.astype(float), spans, guess, int(dup.sum())

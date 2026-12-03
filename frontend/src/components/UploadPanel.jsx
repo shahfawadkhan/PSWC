@@ -12,7 +12,7 @@ export default function UploadPanel({ files, setFiles, instrument, setInstrument
   return (
     <Section n="1" title="Upload" done={!!ds}>
       <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
-        title="Xianhuashun .csv · dIdD .mag · LAMA .SON · GFGM .txt · .zip"
+        title="Xianhuashun .csv · dIdD .mag · LAMA .SON · GFGM .txt · .zip · .cdf"
         className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3.5 transition ${
           over ? "border-brand-400 bg-brand-50" : "border-slate-200 bg-slate-50/60 hover:border-brand-300 hover:bg-brand-50/40"}`}>
         <input type="file" multiple className="hidden" onChange={(e) => setFiles([...e.target.files])} />

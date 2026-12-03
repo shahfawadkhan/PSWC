@@ -12,6 +12,7 @@ import PlotCard from "./components/PlotCard";
 import HistoryTable from "./components/HistoryTable";
 import Welcome from "./components/Welcome";
 import { Connector } from "./components/Section";
+import CdfViewer from "./components/CdfViewer";
 import { instName } from "./ui";
 import { Icon, Spinner } from "./icons";
 
@@ -95,11 +96,16 @@ export default function App() {
       if (!(await connect())) throw e;
       d = await uploadFiles(files, instrument, station);
     }
+    applyDataset(d);
+  });
+
+  // make a dataset (from an upload, or a CDF sent from the viewer) the working data
+  const applyDataset = (d) => {
     setDs(d); setZone(d.native.toLowerCase()); setFileIdx(0); setMode("file"); setDays(1); setDayShift(0);
     setCols(d.columns.filter((c) => c !== "Temp")); setCol(d.columns[0]);
     setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" });
     setScope("file"); setRStart(""); setREnd(""); setOps([]);
-  });
+  };
 
   const onApply = () => run(async () => {
     if (scope === "range" && (!rStart || !rEnd)) throw new Error("Type a start and an end time for the range, or press 'Use plot zoom'.");
@@ -152,6 +158,10 @@ export default function App() {
   // legend name of the processed line: says what was applied
   const procLabel = ops.includes("cl") && ops.includes("sm") ? "outliers removed + smoothed" : ops.includes("sm") ? "smoothed" : "outliers removed";
 
+  // which data an export / CDF view covers: the file shown, or the whole plot window when several days are shown
+  const exportQuery = (which) => (mode === "file" && days === 1 ? { which, scope: "file", file: fileIdx } : { which, scope: "window", start: win.start, end: win.end });
+  const [cdfOpen, setCdfOpen] = useState(false);
+
   const onSaveSettings = () => {
     const blob = new Blob([JSON.stringify({ instrument: ds.instrument, station: ds.station, file_time: ds.native, time_shown: zone.toUpperCase(), columns: cols, outlier, smooth, history: history.map((h) => ({ outlier: h.outlier, smooth: h.smooth, range: h.range })) }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -160,14 +170,15 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col">
-      <Header busy={busy} zone={zone} setZone={chooseZone} server={server} onRetry={() => { setError(""); setServer("checking"); connect(); }} />
+      <Header busy={busy} zone={zone} setZone={chooseZone} server={server} onRetry={() => { setError(""); setServer("checking"); connect(); }} onCdf={() => setCdfOpen(true)} />
+      {cdfOpen && <CdfViewer ds={ds} query={exportQuery} zone={zone} hasRun={history.length > 0} onClose={() => setCdfOpen(false)} onProcess={applyDataset} />}
       <div className="grid min-h-0 flex-1 grid-cols-[360px_1fr]">
         <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
           <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, onUpload, busy }} />
           <Connector done={!!ds} />
           <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun: history.length > 0 }} />
           <Connector done={history.length > 0} />
-          <ExportPanel {...{ ds, zone, mode, days, fileIdx, win, onPng, onSaveSettings }} hasRun={history.length > 0} hasPlot={!!data} />
+          <ExportPanel {...{ ds, zone, onPng, onSaveSettings }} query={exportQuery} hasRun={history.length > 0} hasPlot={!!data} onViewCdf={() => setCdfOpen(true)} />
         </aside>
         <main className="dotgrid overflow-auto px-6 py-5">
           {server === "waking" && (

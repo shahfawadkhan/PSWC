@@ -3,3 +3,4 @@ flask-cors>=4.0
 gunicorn>=21.2
 numpy>=1.26
 pandas>=2.1
+cdflib>=1.3,<2

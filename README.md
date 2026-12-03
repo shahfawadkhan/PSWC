@@ -14,9 +14,11 @@ Frontend (needs Node.js 18+):
 Open http://localhost:5173
 
 ## Methods
-Outliers: hampel (median/MAD), threshold (max deviation from local median, in the column's unit), zscore (rolling), trim (percentile of residual), cap (clip residual to percentiles), range.
+Outliers work on the residual from a running median; spread is measured robustly (MAD), and a "minimum size" (default 2, column unit) stops tiny natural wiggles from being flagged:
+hampel (|residual| > k x local MAD, k 5), zscore (robust z: spread over 5 x the window, k 6, catches more), trim (remove beyond the hampel limit), cap (clip to that limit, keeps every point), threshold (fixed size from the median), range, manual.
 Smoothing: mean, median, exp (exponential, optional zero-phase). "Centered" off = trailing window, for real-time use.
-Windows are in seconds (time-based, so gaps do not distort them). Default window = 11 samples.
+Windows are in seconds (time-based, so gaps do not distort them). Defaults per instrument (outlier / smoothing): Xianhuashun 60 / 11 s, dIdD 120 / 15 s, LAMA 1200 / 180 s, GFGM 60 / 11 s.
+Rule of thumb (tested on real data): a pulsation is damaged when the window is about half its period; windows at least as long as the period are safe. Smoothing windows of 60 s remove Pc1-Pc4 waves.
 Fill values (9999999 / all-9s) become NaN on reading and stay gaps. Noise = robust noise of first differences.
 
 ## Notes

@@ -93,7 +93,9 @@ export function DatasetDetails({ ds, zone, onClose }) {
           </table>
           <p className="mt-6 text-xs leading-relaxed text-slate-500">
             Data is stored in UTC; LT = UTC + 5 (Pakistan). Xianhuashun files are recorded in LT, other instruments in UTC.
-            Exported files are named after the original file plus _cl, _sm or _clsm (raw: _raw).
+            ASCII exports are named after the original file plus _cl, _sm or _clsm (raw: _raw).
+            CDF exports (ImagCDF 1.3 + ISTP, always UTC) are named station_instrument_date_cadence_level.cdf,
+            e.g. son_xianhuashun_20260801_pt1s_1.cdf (level 1 = raw, 2 = cleaned). GFGM is averaged to 1 s in CDF.
           </p>
         </div>
       </aside>

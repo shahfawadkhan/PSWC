@@ -16,13 +16,13 @@ export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, 
           {ds.columns.map((c) => <button key={c} type="button" onClick={() => toggle(c)} className={chip(cols.includes(c))}>{c}</button>)}
         </div>
 
-        <MethodPicker title="Outliers" icon={<Icon name="alert" className="h-4 w-4 text-rose-500" />} group="outlier" methods={methods} sampling={ds.sampling_s} state={outlier} setState={setOutlier} />
+        <MethodPicker title="Outliers" icon={<Icon name="alert" className="h-4 w-4 text-rose-500" />} group="outlier" methods={methods} ds={ds} state={outlier} setState={setOutlier} />
         {outlier.method === "manual" && (
           <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800 ring-1 ring-sky-100">
             Manual: the selected range is replaced by a straight line. Choose <b>Selected range</b> below (zoom onto the outlier, then press <b>Use plot zoom</b>).
           </p>
         )}
-        <MethodPicker title="Smoothing" icon={<Icon name="activity" className="h-4 w-4 text-brand-500" />} group="smooth" methods={methods} sampling={ds.sampling_s} state={smooth} setState={setSmooth} />
+        <MethodPicker title="Smoothing" icon={<Icon name="activity" className="h-4 w-4 text-brand-500" />} group="smooth" methods={methods} ds={ds} state={smooth} setState={setSmooth} />
 
         <div className="mt-4">
           <span className={labelCls}>Apply to</span>

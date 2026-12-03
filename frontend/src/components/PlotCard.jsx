@@ -49,7 +49,11 @@ function Readouts({ cols, data, units }) {
 export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, data, onRelayout, onGraph, title, win, procLabel }) {
   const cols = data ? shown.filter((c) => data[c]) : [];
   const n = Math.max(cols.length, 1), gap = n > 1 ? 0.045 : 0, h = (1 - gap * (n - 1)) / n;
+  // total height: 200 px per panel, 150 px when there are 5 or more (fewer scrolls); given to Plotly too,
+  // because Plotly does not notice when its box grows (e.g. switching Single -> Stacked)
+  const height = view === "stacked" ? Math.max(500, 160 + (n >= 5 ? 150 : 200) * n) : 500;
   const traces = [], layout = {
+    height, autosize: true,
     font: FONT,
     title: { text: title, font: { size: 13, color: "#0F172A" }, x: 0, xref: "paper", xanchor: "left", y: 1, yref: "paper", yanchor: "bottom", pad: { b: 12 } },
     uirevision: `${ds.id}${view}${col}${zone}${win.start}${win.end}`,
@@ -73,7 +77,6 @@ export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, 
     };
   });
 
-  const height = view === "stacked" ? Math.max(500, 80 + 200 * n) : 500;
   return (
     <div className={`${card} mb-5 p-5`}>
       <div className="flex flex-wrap items-center justify-between gap-3">

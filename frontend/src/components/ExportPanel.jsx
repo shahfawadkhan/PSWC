@@ -1,6 +1,6 @@
 import Section from "./Section";
 import { Icon } from "../icons";
-import { csvUrl } from "../api";
+import { csvUrl, cdfUrl } from "../api";
 
 function Row({ icon, title, disabled, onClick }) {
   return (
@@ -14,14 +14,19 @@ function Row({ icon, title, disabled, onClick }) {
 }
 
 // Always saves the working file: what the plot shows (one file, or the whole window when several days are shown).
-export default function ExportPanel({ ds, zone, mode, days, fileIdx, win, hasRun, hasPlot, onPng, onSaveSettings }) {
-  const query = (which) => (mode === "file" && days === 1 ? { which, scope: "file", file: fileIdx } : { which, scope: "window", start: win.start, end: win.end });
-  const go = (which) => (window.location = csvUrl(ds.id, { zone, ...query(which) }));
+export default function ExportPanel({ ds, zone, query, hasRun, hasPlot, onPng, onSaveSettings, onViewCdf }) {
+  const go = (url, which) => (window.location = url(ds.id, { zone, ...query(which) }));   // url builder is always explicit
   return (
     <Section n="3" title="Export" disabled={!ds}>
+      <button onClick={onViewCdf} disabled={!ds}
+        className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-100 disabled:opacity-50">
+        <Icon name="eye" /> View CDF
+      </button>
       <div className="-mx-1 space-y-0.5">
-        <Row icon="fileText" title="ASCII file (cleaned)" disabled={!hasRun} onClick={() => go("clean")} />
-        <Row icon="file" title="Raw ASCII file" disabled={!ds} onClick={() => go("raw")} />
+        <Row icon="fileText" title="ASCII file (cleaned)" disabled={!hasRun} onClick={() => go(csvUrl, "clean")} />
+        <Row icon="file" title="Raw ASCII file" disabled={!ds} onClick={() => go(csvUrl, "raw")} />
+        <Row icon="database" title="CDF file (cleaned)" disabled={!hasRun} onClick={() => go(cdfUrl, "clean")} />
+        <Row icon="database" title="Raw CDF file" disabled={!ds} onClick={() => go(cdfUrl, "raw")} />
         <Row icon="image" title="PNG (graph)" disabled={!ds || !hasPlot} onClick={onPng} />
         <Row icon="code" title="Settings (JSON)" disabled={!ds} onClick={onSaveSettings} />
       </div>

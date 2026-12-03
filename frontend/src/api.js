@@ -52,3 +52,22 @@ export const getSeries = (id, col, range, zone) => {
 
 // q: { which: "raw"|"clean", scope: "file"|"window"|"all", zone, file, start, end }
 export const csvUrl = (id, q) => `${API}/api/datasets/${id}/csv?${new URLSearchParams(q)}`;
+// Same selection as csvUrl, as a CDF file (ImagCDF 1.3 + ISTP; times always UTC; level 1 raw / level 2 cleaned)
+export const cdfUrl = (id, q) => `${API}/api/datasets/${id}/cdf?${new URLSearchParams(q)}`;
+// CDF viewer. Opening returns a summary with a token; later calls use the token.
+export const viewCdf = (id, q) => request(`/api/datasets/${id}/cdf/view?${new URLSearchParams(q)}`);   // the portal's own CDF
+export const openCdfFile = (file) => {                                                                 // any .cdf file
+  const f = new FormData();
+  f.append("file", file);
+  return request("/api/cdf/open", { method: "POST", body: f });
+};
+export const cdfSeries = (tok, cols, range) => {
+  const q = new URLSearchParams({ cols: cols.join("|") });
+  if (range) { q.set("start", range[0]); q.set("end", range[1]); }
+  return request(`/api/cdf/${tok}/series?${q}`);
+};
+export const cdfRows = (tok, time, { offset = 0, at, limit = 100 } = {}) =>
+  request(`/api/cdf/${tok}/rows?${new URLSearchParams({ time, offset, limit, ...(at ? { at } : {}) })}`);
+export const cdfValidate = (tok) => request(`/api/cdf/${tok}/validate`);
+export const cdfFileUrl = (tok, fmt) => `${API}/api/cdf/${tok}/file/${fmt}`;                          // cdf | csv | skt
+export const processCdf = (tok) => request(`/api/cdf/${tok}/process`, { method: "POST" });

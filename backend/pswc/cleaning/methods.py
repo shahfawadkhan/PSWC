@@ -1,12 +1,17 @@
-"""Method list the web page uses to build its dropdowns and boxes."""
+"""Method list the web page uses to build its dropdowns and boxes.
+A default of None means "use the instrument's default" (DEFAULT_OUTLIER_WINDOW_S / DEFAULT_SMOOTH_WINDOW_S in config)."""
 
 W = {"key": "window_s", "label": "Window (s)", "default": None}
-Q = [W, {"key": "low", "label": "Lower %", "default": 0.5}, {"key": "high", "label": "Upper %", "default": 99.5}]
+K = {"key": "k", "label": "k x robust spread (MAD)", "default": 5}
+MIN = {"key": "min_nT", "label": "Minimum size (column unit)", "default": 2}
 C = {"key": "center", "label": "Centered (untick = real-time/trailing)", "type": "bool", "default": True}
 METHODS = {
-    "outlier": {"none": [], "manual": [], "hampel": [W, {"key": "k", "label": "k x MAD", "default": 5}],
+    "outlier": {"none": [], "manual": [],
+                "hampel": [W, K, MIN],
                 "threshold": [W, {"key": "nT", "label": "Max deviation from median (column unit)", "default": 10}],
-                "zscore": [W, {"key": "k", "label": "k x std", "default": 4}], "trim": Q, "cap": Q,
+                "zscore": [W, {**K, "label": "k x robust z", "default": 6}, MIN],
+                "trim": [W, K, MIN],
+                "cap": [W, K, MIN],
                 "range": [{"key": "min", "label": "Min", "default": 0}, {"key": "max", "label": "Max", "default": 100000}]},
     "smooth": {"none": [], "mean": [W, C], "median": [W, C],
                "exp": [{"key": "halflife_s", "label": "Half-life (s)", "default": None},
