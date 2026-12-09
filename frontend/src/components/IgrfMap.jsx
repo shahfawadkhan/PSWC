@@ -18,6 +18,13 @@ const gridFor = (y) => { if (!cache.has(y)) cache.set(y, fieldGrid(y)); return c
 const nowYear = Math.min(LAST_YEAR, new Date().getUTCFullYear());
 const fmt = (v) => Math.round(v).toLocaleString("en-US");
 
+// PSWC observatories shown on the map. Sonmiani: official coordinates; Islamabad: approximate (city), until the official ones are given.
+// dx/dy place each label beside its marker so the two (close together on a world map) do not overlap.
+const OBSERVATORIES = [
+  { name: "Sonmiani", lat: 25.1949, lon: 64.7479, label: { right: "calc(100% + 6px)", top: "4px" } },
+  { name: "Islamabad", lat: 33.68, lon: 73.05, label: { left: "calc(100% + 6px)", bottom: "4px" } },
+];
+
 // maxWidth (optional CSS value) limits the size, e.g. so the map fits the screen height.
 export default function IgrfMap({ bare = false, maxWidth }) {
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -87,6 +94,14 @@ export default function IgrfMap({ bare = false, maxWidth }) {
           style={{ left: `${((grid.maxAt[1] + 180) / 360) * 100}%`, top: `${((90 - grid.maxAt[0]) / 180) * 100}%`, transform: "translate(-50%, -50%)" }}>
           {fmt(grid.max)}
         </span>
+        {OBSERVATORIES.map((o) => (
+          <span key={o.name} className="pointer-events-none absolute z-[5] h-2.5 w-2.5 rounded-full border-2 border-white bg-slate-900 shadow"
+            style={{ left: `${((o.lon + 180) / 360) * 100}%`, top: `${((90 - o.lat) / 180) * 100}%`, transform: "translate(-50%, -50%)" }}>
+            <span className="absolute whitespace-nowrap rounded bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-semibold leading-tight text-white shadow" style={o.label}>
+              {o.name}<span className="ml-1 font-mono font-normal text-slate-300">{fmt(sample(grid, o.lat, o.lon))} nT</span>
+            </span>
+          </span>
+        ))}
         {hover && (
           <span className="pointer-events-none absolute z-10 whitespace-nowrap rounded-md bg-slate-900/90 px-2 py-1 font-mono text-[11px] text-white shadow"
             style={{ left: Math.min(hover.x + 12, hover.w - 150), top: Math.max(hover.y - 34, 4) }}>
