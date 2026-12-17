@@ -1,5 +1,6 @@
 // Instrument names shown to users (the keys are the internal codes used by the backend).
-export const INSTRUMENT_NAMES = { ned: "Xianhuashun", didd: "dIdD", lama: "LAMA", gfgm: "GFGM" };
+export const INSTRUMENT_NAMES = { ned: "Xianhuashun", didd: "dIdD", lama: "LAMA", gfgm: "GFGM", overhauser: "Overhauser" };
+export const AUX_COLUMNS = ["Temp", "Quality"];   // support columns (sensor temperature, Overhauser signal quality): not cleaned by default
 export const instName = (k) => INSTRUMENT_NAMES[k] || String(k).toUpperCase();
 
 // Shared Tailwind class names: every card, input and button uses these, so the look stays consistent.

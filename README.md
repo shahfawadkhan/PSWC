@@ -1,6 +1,8 @@
 # PSWC magnetometer cleaning app (outliers + smoothing)
 
-Upload NED / dIdD / LAMA / GFGM files, get one standard UTC table, remove outliers, smooth, compare runs, download.
+Upload Xianhuashun (NED) / dIdD / LAMA / GFGM / Overhauser files, get one standard UTC table, remove outliers, smooth, compare runs, download (ASCII, PNG, CDF).
+
+Overhauser files (DDMMYYYY.txt, lines "HHMMSS F quality", UTC) are told apart from GFGM .txt files by their content; readings with quality below 50 are set missing.
 
 ## Run (Windows PowerShell, two terminals)
 Backend (needs Python 3.10+):
@@ -23,7 +25,7 @@ Fill values (9999999 / all-9s) become NaN on reading and stay gaps. Noise = robu
 
 ## Notes
 - Time: data is stored in UTC. NED files are written in Pakistan local time (LT = UTC+5, confirmed) and shifted on reading; dIdD, LAMA and GFGM files are already UTC. The page can show either zone.
-- Units: X/Y/Z/F/H in nT, LAMA D in arc-minutes, dIdD Inc/Dec in degrees, GFGM Temp in °C. The threshold method uses the unit of the column.
+- Units: X/Y/Z/F/H in nT, LAMA D in arc-minutes, dIdD Inc/Dec in degrees, GFGM Temp in °C, Overhauser F in nT (quality has no unit). The threshold method uses the unit of the column.
 - If several files hold the same timestamp, the first is kept; the count of dropped duplicates is shown.
 - GFGM times are rebuilt from header start/end (constant ~60.095 Hz); falls back to whole-second labels.
 - Datasets live in server memory (last 4); a restart needs a re-upload.

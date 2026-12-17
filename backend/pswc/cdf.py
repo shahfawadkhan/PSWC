@@ -85,7 +85,7 @@ def write_cdf(df, kind, station, level, ops=""):
         "Longitude": [float(info.get("lon", FILL)), "CDF_DOUBLE"],
         "Elevation": [float(info.get("elev", FILL)), "CDF_DOUBLE"],
         "Institution": INSTITUTION,
-        "VectorSensOrient": CDF_ELEMENTS_RECORDED[kind][:3],
+        "VectorSensOrient": CDF_ELEMENTS_RECORDED[kind][:3] if len(CDF_ELEMENTS_RECORDED[kind]) >= 3 else " ",   # scalar-only (Overhauser): none
         "StandardLevel": "None",
         "Source": "institute",
         "TermsOfUse": TERMS_OF_USE,

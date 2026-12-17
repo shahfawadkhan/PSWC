@@ -12,6 +12,7 @@ const instruments = [
   ["dIdD", "Observatory vector magnetometer", ".mag", "5 s", "UTC", "X · Y · Z · F · Inc · Dec"],
   ["LAMA", "Observatory magnetometer", ".SON", "1 min", "UTC", "H · D · Z · F"],
   ["GFGM", "APSCO high-resolution fluxgate", ".txt / .zip", "60 Hz", "UTC", "X · Y · Z · Temp"],
+  ["Overhauser", "Scalar (total field) magnetometer", ".txt", "1 s", "UTC", "F · signal quality"],
 ];
 
 export default function Welcome() {
@@ -55,7 +56,7 @@ export default function Welcome() {
       {/* supported instruments: full-width strip along the bottom */}
       <div className="relative border-t border-slate-100 bg-slate-50/60 px-8 py-4 xl:px-10">
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Supported instruments</div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
           {instruments.map(([name, desc, ext, rate, tz, comps]) => (
             <div key={name} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm" title={desc}>
               <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-brand-50 text-brand-600"><Icon name="cpu" /></span>

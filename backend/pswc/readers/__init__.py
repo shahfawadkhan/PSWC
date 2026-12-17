@@ -1,5 +1,6 @@
 """One reader per instrument; load() turns uploaded files into one UTC table."""
 import io
+import re
 import zipfile
 
 import pandas as pd
@@ -10,16 +11,24 @@ from .didd import read_didd
 from .gfgm import read_gfgm
 from .lama import read_lama
 from .ned import read_ned
+from .overhauser import read_overhauser
 
-READERS = {"ned": read_ned, "didd": read_didd, "lama": read_lama, "gfgm": read_gfgm}
+READERS = {"ned": read_ned, "didd": read_didd, "lama": read_lama, "gfgm": read_gfgm, "overhauser": read_overhauser}
+OVERHAUSER_LINE = re.compile(rb"^\s*\d{6}\s+\d+(\.\d+)?\s+\d+\s*$")
 
 
-def detect(name):
+def detect(name, raw=b""):
+    """Instrument from the file name; .txt files are told apart by their content (GFGM has a header, Overhauser does not)."""
     n = name.lower()
     if n.endswith(".son"): return "lama"
     if n.endswith(".mag"): return "didd"
     if n.endswith(".csv"): return "ned"
-    if n.endswith(".txt"): return "gfgm"
+    if n.endswith(".txt"):
+        head = raw[:2000]
+        if b"FileHeadLength" in head or "gfgm" in n:
+            return "gfgm"
+        first = next((ln for ln in head.splitlines() if ln.strip()), b"")
+        return "overhauser" if OVERHAUSER_LINE.match(first) else "gfgm"
 
 
 def guess_station(kind, sel):
@@ -73,12 +82,12 @@ def load(files, instrument):
         guess = next((s for s in stations if s), None)
         native = "UTC"                                           # CDF times are always UTC
     else:
-        kinds = {detect(n) if instrument == "auto" else instrument for n, _ in items}
+        kinds = {detect(n, r) if instrument == "auto" else instrument for n, r in items}
         kinds.discard(None)
         if len(kinds) != 1:
             raise ValueError(f"Could not work out one instrument type (found: {sorted(kinds) or 'none'}). Pick it manually.")
         kind = kinds.pop()
-        sel = [(base(n), r) for n, r in items if detect(n) == kind or instrument != "auto"]
+        sel = [(base(n), r) for n, r in items if detect(n, r) == kind or instrument != "auto"]
         parts = [(n, _read(kind, n, r)) for n, r in sel]
         guess = guess_station(kind, sel)
         native = NATIVE_ZONE[kind]                               # NED files are in LT, all others in UTC

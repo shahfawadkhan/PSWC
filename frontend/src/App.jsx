@@ -13,7 +13,7 @@ import HistoryTable from "./components/HistoryTable";
 import Welcome from "./components/Welcome";
 import { Connector } from "./components/Section";
 import CdfViewer from "./components/CdfViewer";
-import { instName } from "./ui";
+import { instName, AUX_COLUMNS } from "./ui";
 import { Icon, Spinner } from "./icons";
 
 export default function App() {
@@ -102,7 +102,7 @@ export default function App() {
   // make a dataset (from an upload, or a CDF sent from the viewer) the working data
   const applyDataset = (d) => {
     setDs(d); setZone(d.native.toLowerCase()); setFileIdx(0); setMode("file"); setDays(1); setDayShift(0);
-    setCols(d.columns.filter((c) => c !== "Temp")); setCol(d.columns[0]);
+    setCols(d.columns.filter((c) => !AUX_COLUMNS.includes(c))); setCol(d.columns[0]);
     setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" });
     setScope("file"); setRStart(""); setREnd(""); setOps([]);
   };
