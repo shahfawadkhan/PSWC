@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getMethods, getSeries, getStations, processRun, resetCleaning, uploadFiles, wakeServer, NetworkError } from "./api";
+import { getMethods, getSeries, getStations, processRun, detectOutliers, resetCleaning, undoRun, redoRun, uploadFiles, wakeServer, NetworkError } from "./api";
 import Plotly from "plotly.js-basic-dist-min";
 import { addDays, addSeconds } from "./time";
 import Header from "./components/Header";
@@ -23,6 +23,7 @@ export default function App() {
   const [instrument, setInstrument] = useState("auto");
   const [station, setStation] = useState("auto");
   const [ds, setDs] = useState(null);
+  const [datasets, setDatasets] = useState([]);    // every dataset loaded in this session (the server keeps the last 4), for comparing
   const [zone, setZone] = useState("utc");          // time zone shown: "utc" or "lt" (Pakistan time = UTC + 5)
   const [fileIdx, setFileIdx] = useState(0);
   const [mode, setMode] = useState("file");         // "file" = the file's own span, "day" = 24 h days in the shown zone
@@ -39,6 +40,9 @@ export default function App() {
   const [history, setHistory] = useState([]);
   const [data, setData] = useState(null);           // { column: series } for the columns being plotted
   const [view, setView] = useState("single");       // "single" = one component, "stacked" = all components in panels
+  const [show, setShow] = useState("both");         // plot shows "raw", "clean" (after cleaning) or "both"
+  const [detected, setDetected] = useState(null);   // { column: {count, t, v} } from "Detect outliers", shown in red until Apply
+  useEffect(() => { setDetected(null); }, [ds, outlier, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // settings changed: detect again
   const req = useRef(0);                            // ignores answers to older plot requests
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,7 +74,7 @@ export default function App() {
     }
   }
 
-  const shown = !ds ? [] : view === "stacked" ? ds.columns.filter((c) => c !== "Temp") : col ? [col] : [];
+  const shown = !ds ? [] : view === "stacked" ? ds.columns.filter((c) => !AUX_COLUMNS.includes(c)) : col ? [col] : [];   // Single and Compare (before/after) use the chosen column
   const loadSeries = (range) => {
     if (!ds || !win || !shown.length) return;
     const n = ++req.current, r = range || [win.start, win.end];
@@ -102,23 +106,66 @@ export default function App() {
   // make a dataset (from an upload, or a CDF sent from the viewer) the working data
   const applyDataset = (d) => {
     setDs(d); setZone(d.native.toLowerCase()); setFileIdx(0); setMode("file"); setDays(1); setDayShift(0);
+    setDatasets((l) => [...l.filter((x) => x.id !== d.id), d].slice(-4));
+    if (view === "compare") setView("single");
     setCols(d.columns.filter((c) => !AUX_COLUMNS.includes(c))); setCol(d.columns[0]);
     setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" });
-    setScope("file"); setRStart(""); setREnd(""); setOps([]);
+    setScope("file"); setRStart(""); setREnd(""); setOps([]); setShow("both");
   };
 
-  const onApply = () => run(async () => {
+  // the time range a Detect / Apply works on ("This file", "All files" or a selected range)
+  const cleanRange = () => {
     if (scope === "range" && (!rStart || !rEnd)) throw new Error("Type a start and an end time for the range, or press 'Use plot zoom'.");
-    let range = null;
-    if (scope === "range") range = { start: rStart, end: rEnd };
-    else if (scope === "file") { const f = ds.files[fileIdx]; range = { start: f[`start_${zone}`], end: f[`end_${zone}`] }; }
-    const r = await processRun(ds.id, { columns: cols, outlier, smooth, zone, range });
-    setOps(r.ops);
-    setHistory((h) => [...h, { n: h.length + 1, outlier, smooth, range, report: r.report }]);
-    setVersion((v) => v + 1);
+    if (scope === "range") return { start: rStart, end: rEnd };
+    if (scope === "file") { const f = ds.files[fileIdx]; return { start: f[`start_${zone}`], end: f[`end_${zone}`] }; }
+    return null;
+  };
+
+  // step 1: mark the outliers in red on the raw data; nothing is changed yet
+  const onDetect = () => run(async () => {
+    setDetected(await detectOutliers(ds.id, { columns: cols, outlier, zone, range: cleanRange() }));
+    setShow("raw");
   });
 
-  const onReset = () => run(async () => { await resetCleaning(ds.id); setHistory([]); setOps([]); setVersion((v) => v + 1); });
+  // step 2: remove them (interpolated if ticked) and smooth; the plot then shows the new data
+  const onApply = () => run(async () => {
+    const range = cleanRange();
+    const r = await processRun(ds.id, { columns: cols, outlier, smooth, zone, range });
+    setOps(r.ops);
+    setHistory((h) => { const kept = h.filter((x) => !x.undone); return [...kept, { n: kept.length + 1, outlier, smooth, range, report: r.report, detectedBefore: detected }]; });   // a new run drops undone ones
+    setDetected(null);
+    setVersion((v) => v + 1);
+    setShow("clean");                               // show the transformed data straight after Apply
+  });
+
+  const onReset = () => run(async () => { await resetCleaning(ds.id); setHistory([]); setOps([]); setShow("both"); setVersion((v) => v + 1); });
+
+  // undo / redo whole runs (the server rebuilds the cleaned data from the raw data); undone runs stay in the history, greyed
+  const canUndo = history.some((h) => !h.undone), canRedo = history.some((h) => h.undone);
+  const onUndo = () => canUndo && run(async () => {
+    const r = await undoRun(ds.id);
+    const i = history.map((x) => !x.undone).lastIndexOf(true), before = history[i]?.detectedBefore || null;
+    setOps(r.ops);
+    setHistory((h) => h.map((x, k) => (k === i ? { ...x, undone: true } : x)));
+    setDetected(before);                            // back to the screen before that Apply: its red detected points return
+    setShow(before ? "raw" : r.runs ? "clean" : "both"); setVersion((v) => v + 1);
+  });
+  const onRedo = () => canRedo && run(async () => {
+    const r = await redoRun(ds.id);
+    setOps(r.ops);
+    setHistory((h) => { const i = h.findIndex((x) => x.undone); return h.map((x, k) => (k === i ? { ...x, undone: false } : x)); });
+    setDetected(null); setShow("clean"); setVersion((v) => v + 1);
+  });
+  useEffect(() => {                                 // Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z), but not while typing in a box
+    const k = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) { e.preventDefault(); onUndo(); }
+      else if (key === "y" || (key === "z" && e.shiftKey)) { e.preventDefault(); onRedo(); }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  });
 
   // file / day navigation
   const chooseFile = (i) => { setFileIdx(Math.max(0, Math.min(ds.files.length - 1, i))); setDayShift(0); };
@@ -171,14 +218,14 @@ export default function App() {
   return (
     <div className="flex h-screen flex-col">
       <Header busy={busy} zone={zone} setZone={chooseZone} server={server} onRetry={() => { setError(""); setServer("checking"); connect(); }} onCdf={() => setCdfOpen(true)} />
-      {cdfOpen && <CdfViewer ds={ds} query={exportQuery} zone={zone} hasRun={history.length > 0} onClose={() => setCdfOpen(false)} onProcess={applyDataset} />}
+      {cdfOpen && <CdfViewer ds={ds} query={exportQuery} zone={zone} hasRun={canUndo} onClose={() => setCdfOpen(false)} onProcess={applyDataset} />}
       <div className="grid min-h-0 flex-1 grid-cols-[360px_1fr]">
         <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
           <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, onUpload, busy }} />
           <Connector done={!!ds} />
-          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun: history.length > 0 }} />
-          <Connector done={history.length > 0} />
-          <ExportPanel {...{ ds, zone, onPng, onSaveSettings }} query={exportQuery} hasRun={history.length > 0} hasPlot={!!data} onViewCdf={() => setCdfOpen(true)} />
+          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, onReset, canRedo, busy, hasRun: canUndo }} />
+          <Connector done={canUndo} />
+          <ExportPanel {...{ ds, zone, onPng, onSaveSettings }} query={exportQuery} hasRun={canUndo} hasPlot={!!data} onViewCdf={() => setCdfOpen(true)} />
         </aside>
         <main className="dotgrid overflow-auto px-6 py-5">
           {server === "waking" && (
@@ -201,7 +248,7 @@ export default function App() {
             <Stats ds={ds} zone={zone} onDetails={() => setDetails(true)} />
             {details && <DatasetDetails ds={ds} zone={zone} onClose={() => setDetails(false)} />}
             <FileBar {...{ ds, fileIdx, chooseFile, mode, chooseMode, days, chooseDays, step, canPrev, canNext }} />
-            <PlotCard {...{ ds, zone, col, setCol, view, setView, shown, data, onRelayout, title, win, procLabel }} onGraph={(gd) => (graph.current = gd)} />
+            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom }} onGraph={(gd) => (graph.current = gd)} />
             <HistoryTable history={history} />
           </>)}
         </main>

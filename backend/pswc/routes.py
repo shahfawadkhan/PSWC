@@ -7,6 +7,7 @@ from flask import Blueprint, jsonify, request, send_file
 from . import cdfview
 from .cdf import write_cdf
 from .cleaning import METHODS, clean_column, noise
+from .cleaning.outliers import apply_outliers
 from .config import (DEFAULT_OUTLIER_WINDOW_S, DEFAULT_SMOOTH_WINDOW_S, INSTRUMENT_NAMES, LT_OFFSET_HOURS, MAX_DAYS,
                      STATIONS, UNITS)
 from .plotdata import decimate, pack
@@ -64,23 +65,18 @@ def upload():
     files = [(f.filename, f.read()) for f in request.files.getlist("files")]
     return jsonify(_new_dataset(files, request.form.get("instrument", "auto"), request.form.get("station", "auto")))
 
-@bp.post("/datasets/<i>/process")
-def process(i):
-    d, b = get(i), request.get_json()
-    raw, off = d["raw"], _offset((b.get("zone") or "utc").lower())
-    o, sm, rng = dict(b["outlier"]), b["smooth"], b.get("range")
-    if rng:                                                      # clean only a part: times arrive in the zone the page shows
-        a, e = pd.Timestamp(rng["start"]) - off, pd.Timestamp(rng["end"]) - off
-        if a >= e:
-            raise ValueError("The end of the range must be after its start.")
+def _apply_run(d, run):
+    """Apply one cleaning run {columns, outlier, smooth, range_utc}. Whole-data runs start again from the raw data;
+    range runs change only their range and keep earlier cleaning elsewhere. Returns the run's report."""
+    raw, o, sm, rng = d["raw"], dict(run["outlier"]), run["smooth"], run["range_utc"]
+    if rng:
+        a, e = rng
         o["range_utc"] = (a, e)
-    elif o.get("method") == "manual":
-        raise ValueError("Manual removal needs a selected time range.")
-    if not rng or d["clean"] is None:                            # a whole-data run starts again from the raw data
+    if not rng or d["clean"] is None:
         d["clean"], d["mask"], d["ops"] = raw.copy(), pd.DataFrame(False, index=raw.index, columns=raw.columns), set()
     pad = pd.Timedelta(seconds=_pad_seconds(o, sm)) if rng else None
     report = []
-    for c in b["columns"]:
+    for c in run["columns"]:
         s = raw[c]
         if rng:
             x, m = clean_column(s.loc[a - pad:e + pad], o, sm)
@@ -95,13 +91,94 @@ def process(i):
                        "noise_before": noise(s), "noise_after": noise(x)})
     if o.get("method", "none") != "none": d["ops"].add("cl")
     if sm.get("method", "none") != "none": d["ops"].add("sm")
-    return jsonify(report=report, ops=sorted(d["ops"]))
+    return report
+
+
+def _replay(d):
+    """Rebuild the cleaned data from the raw data by applying the kept runs in order (used by undo / redo)."""
+    d["clean"] = d["mask"] = None
+    d["ops"] = set()
+    for run in d.setdefault("runs", []):
+        _apply_run(d, run)
+
+
+def _state(d):
+    return {"ops": sorted(d["ops"]), "runs": len(d.get("runs", [])), "redo": len(d.get("redo", []))}
+
+
+@bp.post("/datasets/<i>/process")
+def process(i):
+    d, b = get(i), request.get_json()
+    off = _offset((b.get("zone") or "utc").lower())
+    rng = b.get("range")
+    if rng:                                                      # clean only a part: times arrive in the zone the page shows
+        a, e = pd.Timestamp(rng["start"]) - off, pd.Timestamp(rng["end"]) - off
+        if a >= e:
+            raise ValueError("The end of the range must be after its start.")
+        rng = (a, e)
+    elif b["outlier"].get("method") == "manual":
+        raise ValueError("Manual removal needs a selected time range.")
+    run = {"columns": list(b["columns"]), "outlier": dict(b["outlier"]), "smooth": dict(b["smooth"]), "range_utc": rng}
+    report = _apply_run(d, run)
+    d.setdefault("runs", []).append(run)
+    d["redo"] = []                                               # a new run discards what was undone
+    return jsonify(report=report, **_state(d))
+
+
+@bp.post("/datasets/<i>/undo")
+def undo(i):
+    """Take back the last applied run: the cleaned data is rebuilt from the raw data without it."""
+    d = get(i)
+    if not d.get("runs"):
+        raise ValueError("Nothing to undo.")
+    d.setdefault("redo", []).append(d["runs"].pop())
+    _replay(d)
+    return jsonify(**_state(d))
+
+
+@bp.post("/datasets/<i>/redo")
+def redo(i):
+    """Apply again the run that was last undone."""
+    d = get(i)
+    if not d.get("redo"):
+        raise ValueError("Nothing to redo.")
+    run = d["redo"].pop()
+    _apply_run(d, run)
+    d.setdefault("runs", []).append(run)
+    return jsonify(**_state(d))
+
+@bp.post("/datasets/<i>/detect")
+def detect(i):
+    """Step 1 of cleaning: find the outliers with the chosen method and settings, without changing any data.
+    Returns, per column, how many points would be removed and where they are (times in the zone shown)."""
+    d, b = get(i), request.get_json()
+    raw, off = d["raw"], _offset((b.get("zone") or "utc").lower())
+    o, rng = dict(b["outlier"]), b.get("range")
+    if o.get("method", "none") in ("none", "manual"):
+        raise ValueError("Choose an outlier method to detect outliers.")
+    a = e = pad = None
+    if rng:
+        a, e = pd.Timestamp(rng["start"]) - off, pd.Timestamp(rng["end"]) - off
+        pad = pd.Timedelta(seconds=_pad_seconds(o, {}))
+    out = {}
+    for c in b["columns"]:
+        s = raw[c].loc[a - pad:e + pad] if rng else raw[c]
+        _, m = apply_outliers(s, o)
+        m = m & s.notna()
+        if rng:
+            m = m.loc[a:e]
+        hit = s[m.reindex(s.index, fill_value=False)]
+        hit = hit.iloc[:: max(1, len(hit) // 3000)]                  # enough points to draw
+        out[c] = {"count": int(m.sum()), **pack(hit.index + off, hit.to_numpy(float))}
+    return jsonify(out)
+
 
 @bp.post("/datasets/<i>/reset")
 def reset(i):
     d = get(i)
     d["clean"] = d["mask"] = None
     d["ops"] = set()
+    d["runs"], d["redo"] = [], []
     return jsonify(ok=True)
 
 @bp.get("/datasets/<i>/series")
@@ -119,14 +196,66 @@ def series(i):
         idx, v = decimate(s)
         return pack(idx + off, v)
 
-    raw = sl(d["raw"][c])
-    out = {"raw": shown(raw), "clean": None, "out": None}
-    if d["clean"] is not None and c in d["mask"]:
-        out["clean"] = shown(sl(d["clean"][c]))
-        hit = raw[sl(d["mask"][c]).reindex(raw.index, fill_value=False)]
-        hit = hit.iloc[:: max(1, len(hit) // 1500)]
-        out["out"] = pack(hit.index + off, hit.to_numpy(float))
+    std = request.args.get("std") == "1"          # comparison mode: common components (H, D, Z, F) in common units
+    if c not in d["raw"].columns and not std:
+        raise ValueError(f"Column {c} is not in this dataset.")
+    raw = sl(_component(d["raw"], c, d["kind"]) if std else d["raw"][c])
+    out = {"raw": shown(raw), "clean": None, "out": None, "diff": None,
+           "unit": STD_UNITS.get(c, "") if std else UNITS.get(c, "")}
+    if d["clean"] is not None and (std or c in d["mask"]):
+        cl = sl(_component(d["clean"], c, d["kind"]) if std else d["clean"][c])
+        out["clean"] = shown(cl)
+        # what the cleaning changed (raw - cleaned); at removed points the cleaned line is bridged, so the spike size shows
+        out["diff"] = shown(raw - cl.reindex(raw.index).interpolate(method="time", limit_area="inside"))
+        if not std:
+            hit = raw[sl(d["mask"][c]).reindex(raw.index, fill_value=False)]
+            hit = hit.iloc[:: max(1, len(hit) // 1500)]
+            out["out"] = pack(hit.index + off, hit.to_numpy(float))
     return jsonify(out)
+
+
+STD_UNITS = {"X": "nT", "Y": "nT", "Z": "nT", "H": "nT", "F": "nT", "D": "deg", "I": "deg"}
+
+
+def _component(df, c, kind):
+    """A component in common units for comparing instruments: X, Y, Z, H, F in nT; D, I in degrees.
+    H, D, F and I are calculated from X, Y, Z when the instrument does not record them."""
+    has = lambda *k: all(x in df.columns for x in k)
+    if c == "D":
+        if kind == "lama" and "D" in df: return df["D"] / 60.0              # LAMA D is in arc-minutes
+        if has("X", "Y"): return np.degrees(np.arctan2(df["Y"], df["X"]))
+        if "Dec" in df: return df["Dec"]
+    if c == "I":
+        if "Inc" in df: return df["Inc"]
+        if has("X", "Y", "Z"): return np.degrees(np.arctan2(df["Z"], np.hypot(df["X"], df["Y"])))
+        if has("H", "Z"): return np.degrees(np.arctan2(df["Z"], df["H"]))
+    if c == "H":
+        if "H" in df: return df["H"]
+        if has("X", "Y"): return np.hypot(df["X"], df["Y"])
+    if c == "F":
+        if "F" in df: return df["F"]
+        if has("X", "Y", "Z"): return np.sqrt(df["X"] ** 2 + df["Y"] ** 2 + df["Z"] ** 2)
+        if has("H", "Z"): return np.hypot(df["H"], df["Z"])
+    if c in ("X", "Y") and has("H", "D") and c not in df:
+        dd = np.radians(df["D"] / (60.0 if kind == "lama" else 1.0))
+        return df["H"] * (np.cos(dd) if c == "X" else np.sin(dd))
+    if c in df:
+        return df[c]
+    raise ValueError(f"{c} is not available for this instrument.")
+
+
+@bp.get("/datasets/<i>/components")
+def components(i):
+    """Common components this dataset can provide for comparison (recorded or calculated)."""
+    d = get(i)
+    ok = []
+    for c in ("X", "Y", "Z", "H", "D", "F", "I"):
+        try:
+            _component(d["raw"].iloc[:5], c, d["kind"])
+            ok.append(c)
+        except (ValueError, KeyError):
+            pass
+    return jsonify(ok)
 
 def _export_selection(d, zone):
     """The working data for an export: scope=file (one original file), window (the plot window) or all; raw or cleaned."""

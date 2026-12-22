@@ -42,13 +42,19 @@ export const uploadFiles = (files, instrument, station) => {
 
 const postJson = (path, body) => request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const processRun = (id, body) => postJson(`/api/datasets/${id}/process`, body);
+export const detectOutliers = (id, body) => postJson(`/api/datasets/${id}/detect`, body);   // find outliers only; data unchanged
 export const resetCleaning = (id) => postJson(`/api/datasets/${id}/reset`, {});
+export const undoRun = (id) => postJson(`/api/datasets/${id}/undo`, {});
+export const redoRun = (id) => postJson(`/api/datasets/${id}/redo`, {});
 
-export const getSeries = (id, col, range, zone) => {
+// std = true: a common component (X, Y, Z, H, D, F, I) in common units, calculated if needed, for comparing instruments
+export const getSeries = (id, col, range, zone, std = false) => {
   const q = new URLSearchParams({ col, zone });
   if (range) { q.set("start", range[0]); q.set("end", range[1]); }
+  if (std) q.set("std", "1");
   return request(`/api/datasets/${id}/series?${q}`);
 };
+export const getComponents = (id) => request(`/api/datasets/${id}/components`);
 
 // q: { which: "raw"|"clean", scope: "file"|"window"|"all", zone, file, start, end }
 export const csvUrl = (id, q) => `${API}/api/datasets/${id}/csv?${new URLSearchParams(q)}`;

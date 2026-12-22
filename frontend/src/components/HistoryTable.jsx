@@ -29,8 +29,9 @@ export default function HistoryTable({ history }) {
               {[...history].reverse().flatMap((h) => h.report.map((r, j) => {
                 const ch = r.noise_before ? (100 * (r.noise_after - r.noise_before)) / r.noise_before : null;
                 return (
-                  <tr key={`${h.n}${r.column}`} className={`text-slate-700 hover:bg-brand-50/30 ${j === 0 ? "border-t border-slate-200" : ""}`}>
-                    <td className="px-4 py-2 font-semibold tabular-nums text-slate-900">{j === 0 ? `#${h.n}` : ""}</td>
+                  <tr key={`${h.n}${r.column}`} title={h.undone ? "Undone (Redo to apply again)" : undefined}
+                    className={`hover:bg-brand-50/30 ${h.undone ? "text-slate-400 line-through opacity-60" : "text-slate-700"} ${j === 0 ? "border-t border-slate-200" : ""}`}>
+                    <td className="px-4 py-2 font-semibold tabular-nums">{j === 0 ? <>#{h.n}{h.undone && <span className="ml-1 text-[10px] font-normal no-underline">undone</span>}</> : ""}</td>
                     <td className="px-4 py-2">{badge(h.outlier.method, "bg-rose-50 text-rose-700")}</td>
                     <td className="px-4 py-2">{badge(h.smooth.method, "bg-brand-50 text-brand-700")}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-xs tabular-nums text-slate-500">{h.range ? `${h.range.start.slice(5, 16)} → ${h.range.end.slice(5, 16)}` : "whole data"}</td>

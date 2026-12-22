@@ -3,7 +3,7 @@ import MethodPicker from "./MethodPicker";
 import { Icon, Spinner } from "../icons";
 import { textInputCls, primaryBtn, ghostBtn, secondaryBtn, labelCls, hintCls, segWrap, seg, chip } from "../ui";
 
-export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onReset, busy, hasRun }) {
+export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, onReset, canRedo, busy, hasRun }) {
   const ready = ds && methods;
   const toggle = (c) => setCols(cols.includes(c) ? cols.filter((x) => x !== c) : [...cols, c]);
   const Z = zone.toUpperCase();
@@ -46,11 +46,21 @@ export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, 
           )}
         </div>
 
-        <button className={`${primaryBtn} mt-5`} onClick={onApply} disabled={busy || !cols.length}>
-          {busy ? <Spinner /> : <Icon name="sliders" />} Apply
+        {/* step 1: Detect marks the outliers in red, nothing changes; step 2: Apply removes them (and smooths) */}
+        <button className={`${ghostBtn} mt-5 justify-center`} onClick={onDetect}
+          disabled={busy || !cols.length || ["none", "manual"].includes(outlier.method)}>
+          <Icon name="search" className="h-4 w-4" /> 1 · Detect outliers
         </button>
-        <button className={`${ghostBtn} mt-2`} onClick={onReset} disabled={busy || !hasRun}>
-          <Icon name="reset" className="h-3.5 w-3.5" /> Reset cleaning (back to raw)
+        {detected && (
+          <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800 ring-1 ring-rose-100">
+            {Object.entries(detected).map(([c, v]) => `${c}: ${v.count.toLocaleString()}`).join(" · ")} outliers found (red). Press Apply to remove them.
+          </p>
+        )}
+        <button className={`${primaryBtn} mt-2`} onClick={onApply} disabled={busy || !cols.length}>
+          {busy ? <Spinner /> : <Icon name="sliders" />} 2 · Apply
+        </button>
+        <button className={`${ghostBtn} mt-2`} onClick={onReset} disabled={busy || !(hasRun || canRedo)}>
+          <Icon name="x" className="h-3.5 w-3.5" /> Reset cleaning (back to raw)
         </button>
       </>)}
     </Section>

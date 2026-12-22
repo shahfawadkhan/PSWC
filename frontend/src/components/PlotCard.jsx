@@ -2,6 +2,9 @@ import factory from "react-plotly.js/factory";
 import Plotly from "plotly.js-basic-dist-min";
 import { Icon } from "../icons";
 import { card, segWrap, seg } from "../ui";
+import ComparePanel from "./ComparePanel";
+import BeforeAfter from "./BeforeAfter";
+import { useState } from "react";
 
 const Plot = (factory.default || factory)(Plotly);
 
@@ -45,21 +48,29 @@ function Readouts({ cols, data, units }) {
   );
 }
 
+const undoBtn = "inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
+
 // One panel per column, all on one shared time axis (zooming one zooms all).
-export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, data, onRelayout, onGraph, title, win, procLabel }) {
+export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom }) {
   const cols = data ? shown.filter((c) => data[c]) : [];
+  const [cmp, setCmp] = useState("ba");             // Compare: "ba" = before / after cleaning (current data), "inst" = instruments
+  const inst = view === "compare" && cmp === "inst";
+  const hasClean = cols.some((c) => data[c].clean);
+  const mode = hasClean ? show : "raw";               // before any cleaning there is only raw data
   const n = Math.max(cols.length, 1), gap = n > 1 ? 0.045 : 0, h = (1 - gap * (n - 1)) / n;
   // total height: 200 px per panel, 150 px when there are 5 or more (fewer scrolls); given to Plotly too,
   // because Plotly does not notice when its box grows (e.g. switching Single -> Stacked)
-  const height = view === "stacked" ? Math.max(500, 160 + (n >= 5 ? 150 : 200) * n) : 500;
+  // "Both" view of one component: a small panel underneath shows raw - cleaned (what the cleaning changed, and by how much)
+  const showDiff = view === "single" && mode === "both" && cols.length === 1 && !!data[cols[0]].diff;
+  const height = view === "stacked" ? Math.max(500, 160 + (n >= 5 ? 150 : 200) * n) : showDiff ? 600 : 500;
   const traces = [], layout = {
     height, autosize: true,
     font: FONT,
     title: { text: title, font: { size: 13, color: "#0F172A" }, x: 0, xref: "paper", xanchor: "left", y: 1, yref: "paper", yanchor: "bottom", pad: { b: 12 } },
-    uirevision: `${ds.id}${view}${col}${zone}${win.start}${win.end}`,
+    uirevision: `${ds.id}${view}${col}${zone}${win.start}${win.end}${mode}`,   // switching raw/cleaned rescales the y axis
     margin: { l: 84, r: 24, t: 78, b: 84 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
     hovermode: "x unified", hoverlabel: { bgcolor: "#fff", bordercolor: LINE, font: { family: FONT.family, size: 12, color: "#0F172A" } },
-    xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: [win.start, win.end], gridcolor: GRID,
+    xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: zoom || [win.start, win.end], gridcolor: GRID,
       showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: n > 1 ? `y${n}` : "y", showspikes: true, spikecolor: "#94A3B8", spikethickness: 1, spikedash: "dot" },
     legend: { orientation: "h", x: 0.5, xanchor: "center", yref: "container", y: 0.01, yanchor: "bottom", font: { size: 11.5 } },   // below the time-axis title
   };
@@ -67,15 +78,31 @@ export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, 
     const d = data[c], ya = i ? `y${i + 1}` : "y", top = 1 - i * (h + gap);
     const unit = ds.units?.[c], first = i === 0;
     const tr = (s, name, extra) => s && traces.push({ x: s.t, y: s.v, name, yaxis: ya, legendgroup: name, showlegend: first, connectgaps: false, type: "scatter", hovertemplate: "%{y:.2f}", ...extra });
-    tr(d.raw, "raw", { mode: "lines", line: { color: C.raw, width: 1 } });
-    tr(d.clean, procLabel, { mode: "lines", line: { color: C.clean, width: 1.3 }, opacity: 0.9 });
-    tr(d.out, "removed / capped", { mode: "markers", marker: { color: C.out, size: 5, line: { color: "#fff", width: 0.8 } } });
+    if (mode !== "clean") tr(d.raw, "raw", { mode: "lines", line: { color: mode === "raw" ? C.clean : C.raw, width: mode === "raw" ? 1.2 : 1 } });
+    if (mode !== "raw") tr(d.clean, procLabel, { mode: "lines", line: { color: C.clean, width: 1.3 }, opacity: mode === "both" ? 0.9 : 1 });
+    if (mode === "both") tr(d.out, "removed / capped", { mode: "markers", marker: { color: C.out, size: 5, line: { color: "#fff", width: 0.8 } } });
+    // step 1 (Detect): outliers found but not removed yet, drawn in red on the data
+    if (detected?.[c] && mode !== "clean") {
+      const k = detected[c];
+      traces.push({ x: k.t, y: k.v, name: `detected outliers (press Apply to remove)`, yaxis: ya, legendgroup: "det", showlegend: first,
+        type: "scatter", mode: "markers", marker: { color: C.out, size: 7, symbol: "circle-open", line: { color: C.out, width: 2 } }, hovertemplate: "%{y:.2f} (outlier)" });
+    }
     layout[first ? "yaxis" : `yaxis${i + 1}`] = {
       domain: [Math.max(0, top - h), top], title: { text: unit ? `${c} (${unit})` : c, font: { size: 12, color: "#0F172A" } },
       exponentformat: "none", tickformat: "~f", hoverformat: ".2f", separatethousands: false,   // plain numbers: no "k", no commas
       gridcolor: GRID, zeroline: false, showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, automargin: true,
     };
   });
+  if (showDiff) {
+    const c = cols[0], unit = ds.units?.[c];
+    layout.yaxis.domain = [0.31, 1];
+    layout.yaxis2 = { domain: [0, 0.23], title: { text: `raw − cleaned${unit ? ` (${unit})` : ""}`, font: { size: 11, color: "#0F172A" } },
+      exponentformat: "none", tickformat: "~f", hoverformat: ".2f", gridcolor: GRID, zeroline: true, zerolinecolor: "#CBD5E1",
+      showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, automargin: true };
+    layout.xaxis.anchor = "y2";
+    traces.push({ x: data[c].diff.t, y: data[c].diff.v, name: "difference (raw − cleaned)", yaxis: "y2", type: "scatter", mode: "lines",
+      connectgaps: false, line: { color: "#B45309", width: 1 }, hovertemplate: "%{y:.2f}" });
+  }
 
   return (
     <div className={`${card} mb-5 p-5`}>
@@ -86,20 +113,51 @@ export default function PlotCard({ ds, zone, col, setCol, view, setView, shown, 
           <div className={segWrap}>
             <button className={seg(view === "single")} onClick={() => setView("single")}>Single</button>
             <button className={seg(view === "stacked")} onClick={() => setView("stacked")}>Stacked</button>
+            <button className={seg(view === "compare")} onClick={() => setView("compare")} title="Before / after cleaning, or several instruments">Compare</button>
           </div>
         </div>
-        {view === "single" && (
-          <div className={segWrap}>
-            {ds.columns.map((c) => <button key={c} onClick={() => setCol(c)} className={`${seg(c === col)} min-w-[40px]`}>{c}</button>)}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {!inst && (canUndo || canRedo) && (
+            <div className="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+              <button className={undoBtn} onClick={onUndo} disabled={busy || !canUndo} title="Undo the last Apply (Ctrl+Z)">
+                <Icon name="reset" className="h-3.5 w-3.5" /> Undo
+              </button>
+              <span className="w-px bg-slate-200" />
+              <button className={undoBtn} onClick={onRedo} disabled={busy || !canRedo} title="Apply again what was undone (Ctrl+Y)">
+                <Icon name="reset" className="h-3.5 w-3.5 -scale-x-100" /> Redo
+              </button>
+            </div>
+          )}
+          {hasClean && view !== "compare" && (
+            <div className={segWrap} title="Raw = original data; Cleaned = after outlier removal / smoothing; Both = compare, with removed points in red">
+              {[["raw", "Raw"], ["clean", "Cleaned"], ["both", "Both"]].map(([k, t]) => (
+                <button key={k} className={seg(mode === k)} onClick={() => setShow(k)}>{t}</button>
+              ))}
+            </div>
+          )}
+          {view === "compare" && (
+            <div className={segWrap}>
+              <button className={seg(cmp === "ba")} onClick={() => setCmp("ba")} title="This data before and after cleaning">Before / After</button>
+              <button className={seg(cmp === "inst")} onClick={() => setCmp("inst")} title="The same component from several instruments">Instruments</button>
+            </div>
+          )}
+          {(view === "single" || (view === "compare" && cmp === "ba")) && (
+            <div className={segWrap}>
+              {ds.columns.map((c) => <button key={c} onClick={() => setCol(c)} className={`${seg(c === col)} min-w-[40px]`}>{c}</button>)}
+            </div>
+          )}
+        </div>
       </div>
-      {cols.length > 0 && <Readouts cols={cols} data={data} units={ds.units} />}
-      <div className="mt-3 overflow-hidden rounded-xl border border-slate-100">
-        <Plot data={traces} layout={layout} onRelayout={onRelayout} onInitialized={(f, gd) => onGraph(gd)} onUpdate={(f, gd) => onGraph(gd)}
-          useResizeHandler style={{ width: "100%", height }}
-          config={{ displaylogo: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"] }} />
-      </div>
+      {inst ? <ComparePanel datasets={datasets} ds={ds} zone={zone} win={win} title={title} />
+        : view === "compare" ? (cols[0] ? <BeforeAfter c={cols[0]} d={data[cols[0]]} unit={ds.units?.[cols[0]]} zone={zone} win={win} zoom={zoom} title={title}
+            procLabel={procLabel} detected={detected?.[cols[0]]} onRelayout={onRelayout} /> : null) : (<>
+        {cols.length > 0 && <Readouts cols={cols} data={data} units={ds.units} />}
+        <div className="mt-3 overflow-hidden rounded-xl border border-slate-100">
+          <Plot data={traces} layout={layout} onRelayout={onRelayout} onInitialized={(f, gd) => onGraph(gd)} onUpdate={(f, gd) => onGraph(gd)}
+            useResizeHandler style={{ width: "100%", height }}
+            config={{ displaylogo: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"] }} />
+        </div>
+      </>)}
     </div>
   );
 }
