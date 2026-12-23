@@ -27,12 +27,11 @@ export function stepTrace(S, c, skip, extra) {
   };
 }
 
-// Light orange band over the data that Apply will move ("between" mode: between paired steps; "after": to the end)
-export function stepShapes(S, c, skip, mode, yref, end) {
+// Light orange band over the data that Apply will move: between a step and its step back, or to the end for a lone step
+export function stepShapes(S, c, skip, yref, end) {
   const used = S.filter((p) => !skip.includes(stepKey(c, p.t)));
   if (!used.length) return [];
   const band = (x0, x1) => ({ type: "rect", xref: "x", yref: `${yref} domain`, x0, x1, y0: 0, y1: 1, layer: "below", line: { width: 0 }, fillcolor: "rgba(245,158,11,0.09)" });
-  if (mode !== "between") return [band(used[0].t, end)];
   const pairs = pairSteps(used), paired = new Set(pairs.flat());
   return [...pairs.map(([i, j]) => band(used[i].t, used[j].t)), ...used.filter((_, k) => !paired.has(k)).map((p) => band(p.t, end))];
 }

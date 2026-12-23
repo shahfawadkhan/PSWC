@@ -6,7 +6,7 @@ import { textInputCls, inputCls, primaryBtn, ghostBtn, secondaryBtn, labelCls, h
 const fmtStep = (v) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`;
 
 // Step (level-shift) correction: a sudden, lasting jump (car parked by the sensor, equipment moved) is joined up again.
-function StepPicker({ steps, setSteps }) {   // segWrap / seg come from ../ui
+function StepPicker({ steps, setSteps }) {
   const set = (k, v) => setSteps({ ...steps, [k]: v });
   const num = (k, label, title) => (
     <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-600" title={title}>
@@ -23,16 +23,6 @@ function StepPicker({ steps, setSteps }) {   // segWrap / seg come from ../ui
         <input type="checkbox" className="h-4 w-4 rounded accent-amber-600" checked={steps.enabled} onChange={(e) => set("enabled", e.target.checked)} />
       </label>
       {steps.enabled && (<>
-        <div className={`${segWrap} mt-2.5 flex w-full`} title="What Apply moves">
-          {[["between", "Between paired steps"], ["after", "All data after a step"]].map(([k, t]) => (
-            <button key={k} type="button" className={`${seg(steps.mode === k)} flex-1 text-[11px]`} onClick={() => set("mode", k)}>{t}</button>
-          ))}
-        </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
-          {steps.mode === "between"
-            ? "A step and a later step back (something arrives, then leaves): only the data between them is moved; data before and after stays as recorded."
-            : "The level before the first step is kept; all data after each step is shifted back by its size."}
-        </p>
         {num("min_nT", "Minimum step (column unit)", "Smaller level changes are left alone")}
         {num("max_transition_s", "Longest jump time (s)", "A step must happen within this time; slower changes are natural variation and are left alone")}
         {num("window_s", "Level window (s)", "How long the level must stay flat before and after the jump")}

@@ -34,7 +34,7 @@ export default function App() {
   const [col, setCol] = useState("");
   const [outlier, setOutlier] = useState({ method: "none" });
   const [smooth, setSmooth] = useState({ method: "none" });
-  const [steps, setSteps] = useState({ enabled: false, mode: "between", min_nT: 3, window_s: 120, max_transition_s: 30 });   // step (level-shift) correction
+  const [steps, setSteps] = useState({ enabled: false, min_nT: 3, window_s: 120, max_transition_s: 30 });   // step (level-shift) correction
   const [skip, setSkip] = useState([]);             // detected steps the user switched off ("column|time"), not corrected by Apply
   const toggleStep = (c, t) => setSkip((l) => (l.includes(stepKey(c, t)) ? l.filter((k) => k !== stepKey(c, t)) : [...l, stepKey(c, t)]));
   const [scope, setScope] = useState("file");       // clean "all" files, "this file" (default) or a selected "range"
@@ -47,7 +47,7 @@ export default function App() {
   const [show, setShow] = useState("both");         // plot shows "raw", "clean" (after cleaning) or "both"
   const [detected, setDetected] = useState(null);   // { column: {count, t, v} } from "Detect outliers", shown in red until Apply
   const [detectedWhere, setDetectedWhere] = useState("");   // which part of the data Detect searched, said in the red note
-  useEffect(() => { setDetected(null); setSkip([]); }, [ds, outlier, steps.enabled, steps.min_nT, steps.window_s, steps.max_transition_s, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // (the correction mode does not change what is found)   // settings changed: detect again
+  useEffect(() => { setDetected(null); setSkip([]); }, [ds, outlier, steps.enabled, steps.min_nT, steps.window_s, steps.max_transition_s, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // settings changed: detect again
   const req = useRef(0);                            // ignores answers to older plot requests
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -262,7 +262,7 @@ export default function App() {
             <Stats ds={ds} zone={zone} onDetails={() => setDetails(true)} />
             {details && <DatasetDetails ds={ds} zone={zone} onClose={() => setDetails(false)} />}
             <FileBar {...{ ds, fileIdx, chooseFile, mode, chooseMode, days, chooseDays, step, canPrev, canNext }} />
-            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version, skip, toggleStep, stepMode: steps.mode }} onGraph={(gd) => (graph.current = gd)} />
+            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version, skip, toggleStep }} onGraph={(gd) => (graph.current = gd)} />
             <HistoryTable history={history} />
           </>)}
         </main>

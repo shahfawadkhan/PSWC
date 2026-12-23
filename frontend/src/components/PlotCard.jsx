@@ -53,7 +53,7 @@ function Readouts({ cols, data, units }) {
 const undoBtn = "inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
 
 // One panel per column, all on one shared time axis (zooming one zooms all).
-export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version, skip = [], toggleStep, stepMode }) {
+export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version, skip = [], toggleStep }) {
   const cols = data ? shown.filter((c) => data[c]) : [];
   const [cmp, setCmp] = useState("ba");             // Compare: "ba" = before / after cleaning (current data), "inst" = instruments
   const inst = view === "compare" && cmp === "inst";
@@ -93,7 +93,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
     const S = detected?.[c]?.steps || [];   // steps found by Detect: diamonds at the middle of each jump (click = skip / keep)
     if (S.length && mode !== "clean") {
       traces.push(stepTrace(S, c, skip, { name: "detected steps (click one to skip it; Apply corrects the rest)", yaxis: ya, legendgroup: "steps", showlegend: first }));
-      layout.shapes.push(...stepShapes(S, c, skip, stepMode, ya, win.end));
+      layout.shapes.push(...stepShapes(S, c, skip, ya, win.end));
     }
     layout[first ? "yaxis" : `yaxis${i + 1}`] = {
       domain: [Math.max(0, top - h), top], title: { text: unit ? `${c} (${unit})` : c, font: { size: 12, color: "#0F172A" } },
@@ -160,7 +160,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
       {view === "pulsations" ? <PulsationPanel ds={ds} zone={zone} win={win} hasRun={canUndo} title={title} version={version} />
         : inst ? <ComparePanel datasets={datasets} ds={ds} zone={zone} win={win} title={title} />
         : view === "compare" ? (cols[0] ? <BeforeAfter c={cols[0]} d={data[cols[0]]} unit={ds.units?.[cols[0]]} zone={zone} win={win} zoom={zoom} title={title}
-            procLabel={procLabel} detected={detected?.[cols[0]]} onRelayout={onRelayout} skip={skip} toggleStep={toggleStep} stepMode={stepMode} /> : null) : (<>
+            procLabel={procLabel} detected={detected?.[cols[0]]} onRelayout={onRelayout} skip={skip} toggleStep={toggleStep} /> : null) : (<>
         {cols.length > 0 && <Readouts cols={cols} data={data} units={ds.units} />}
         <div className="mt-3 overflow-hidden rounded-xl border border-slate-100">
           <Plot data={traces} layout={layout} onRelayout={onRelayout} onClick={(ev) => { const s = clickedStep(ev); if (s && toggleStep) toggleStep(s.col, s.t); }} onInitialized={(f, gd) => onGraph(gd)} onUpdate={(f, gd) => onGraph(gd)}

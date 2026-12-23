@@ -8,7 +8,7 @@ const FONT = { family: "Inter, Segoe UI, sans-serif", size: 11.5, color: "#33415
 const GRID = "#EEF1F5", LINE = "#CBD5E1";
 
 // The current component before cleaning (top), after cleaning (middle) and the difference (bottom), on one time axis.
-export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLabel, detected, onRelayout, skip = [], toggleStep, stepMode }) {
+export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLabel, detected, onRelayout, skip = [], toggleStep }) {
   const [same, setSame] = useState(false);       // same y scale for before and after
   const hasClean = !!d?.clean;
   const u = unit ? ` (${unit})` : "";
@@ -34,7 +34,7 @@ export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLa
   const S = detected?.steps || [];   // steps found by Detect (until Apply): diamonds on the before panel (click = skip / keep)
   if (S.length) {
     traces.push(stepTrace(S, c, skip, { yaxis: "y", name: "steps" }));
-    layout.shapes = stepShapes(S, c, skip, stepMode, "y", win.end);
+    layout.shapes = stepShapes(S, c, skip, "y", win.end);
   }
   if (hasClean) {
     layout.yaxis2 = ax([0.27, 0.56], `After${u}`, same ? { matches: "y" } : {});

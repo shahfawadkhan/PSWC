@@ -116,11 +116,9 @@ def _skipped(p, skip):
 
 def correct_steps(s, st, steps=None):
     """Correct the steps that are not skipped. Returns (corrected series, mask of jump samples, steps corrected).
-    mode "between" (default): paired steps (arrive / leave) move only the data between them, by a shift that goes
-      linearly from the first step's size to the second's, so both ends join up; data outside stays as recorded.
-      A step without a partner is treated as in "after".
-    mode "after": the level before the first step is kept; all data after each step is shifted back by its size.
-    The samples during each jump are replaced by a straight line."""
+    A step and a later step back (something arrives, then leaves) move only the data between them, by a shift going
+    linearly from the first step's size to the second's, so both ends join up; data outside stays as recorded.
+    A step without a partner (a lasting change) shifts all data after it. Samples during a jump become a straight line."""
     steps = find_steps(s, st) if steps is None else steps
     steps = [p for p in steps if not _skipped(p, st.get("skip") or [])]
     x, mask = s.copy(), pd.Series(False, index=s.index)
@@ -128,7 +126,7 @@ def correct_steps(s, st, steps=None):
         return x, mask, steps
     tv = s.index
     shift = np.zeros(len(s))
-    pairs, single = pair_steps(steps) if st.get("mode", "between") == "between" else ([], list(range(len(steps))))
+    pairs, single = pair_steps(steps)
     for i, j in pairs:
         a, b = steps[i], steps[j]
         inside = (tv > a["t"]) & (tv <= b["t"])
