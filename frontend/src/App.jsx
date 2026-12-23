@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { getMethods, getSeries, getStations, processRun, detectOutliers, resetCleaning, undoRun, redoRun, uploadFiles, wakeServer, NetworkError } from "./api";
 import Plotly from "plotly.js-cartesian-dist-min";
 import { addDays, addSeconds } from "./time";
-import { stepKey } from "./steps";
 import Header from "./components/Header";
 import UploadPanel from "./components/UploadPanel";
 import CleanPanel from "./components/CleanPanel";
@@ -34,9 +33,6 @@ export default function App() {
   const [col, setCol] = useState("");
   const [outlier, setOutlier] = useState({ method: "none" });
   const [smooth, setSmooth] = useState({ method: "none" });
-  const [steps, setSteps] = useState({ enabled: false, min_nT: 3, window_s: 120, max_transition_s: 30 });   // step (level-shift) correction
-  const [skip, setSkip] = useState([]);             // detected steps the user switched off ("column|time"), not corrected by Apply
-  const toggleStep = (c, t) => setSkip((l) => (l.includes(stepKey(c, t)) ? l.filter((k) => k !== stepKey(c, t)) : [...l, stepKey(c, t)]));
   const [scope, setScope] = useState("file");       // clean "all" files, "this file" (default) or a selected "range"
   const [rStart, setRStart] = useState("");
   const [rEnd, setREnd] = useState("");
@@ -47,7 +43,7 @@ export default function App() {
   const [show, setShow] = useState("both");         // plot shows "raw", "clean" (after cleaning) or "both"
   const [detected, setDetected] = useState(null);   // { column: {count, t, v} } from "Detect outliers", shown in red until Apply
   const [detectedWhere, setDetectedWhere] = useState("");   // which part of the data Detect searched, said in the red note
-  useEffect(() => { setDetected(null); setSkip([]); }, [ds, outlier, steps.enabled, steps.min_nT, steps.window_s, steps.max_transition_s, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // settings changed: detect again
+  useEffect(() => { setDetected(null); }, [ds, outlier, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // settings changed: detect again
   const req = useRef(0);                            // ignores answers to older plot requests
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -114,7 +110,7 @@ export default function App() {
     setDatasets((l) => [...l.filter((x) => x.id !== d.id), d].slice(-4));
     if (view === "compare") setView("single");
     setCols(d.columns.filter((c) => !AUX_COLUMNS.includes(c))); setCol(d.columns[0]);
-    setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" }); setSteps((s) => ({ ...s, enabled: false }));
+    setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" });
     setScope("file"); setRStart(""); setREnd(""); setOps([]); setShow("both");
   };
 
@@ -128,7 +124,7 @@ export default function App() {
 
   // step 1: mark the outliers in red on the raw data; nothing is changed yet
   const onDetect = () => run(async () => {
-    setDetected(await detectOutliers(ds.id, { columns: cols, outlier, steps, zone, range: cleanRange() })); setSkip([]);
+    setDetected(await detectOutliers(ds.id, { columns: cols, outlier, zone, range: cleanRange() }));
     const f = ds.files[fileIdx], many = ds.files.length > 1;
     setDetectedWhere(scope === "all" ? (many ? `in all ${ds.files.length} files` : "")
       : scope === "file" ? (many ? `in ${f.name} only (${f[`start_${zone}`].slice(0, 16)} to ${f[`end_${zone}`].slice(0, 16)}); choose "All files" to search every file` : "")
@@ -139,11 +135,9 @@ export default function App() {
   // step 2: remove them (interpolated if ticked) and smooth; the plot then shows the new data
   const onApply = () => run(async () => {
     const range = cleanRange();
-    const skipBy = {};                              // switched-off steps, per column
-    skip.forEach((k) => { const [c, t] = k.split("|"); (skipBy[c] = skipBy[c] || []).push(t); });
-    const r = await processRun(ds.id, { columns: cols, outlier, smooth, steps: { ...steps, skip: skipBy }, zone, range });
+    const r = await processRun(ds.id, { columns: cols, outlier, smooth, zone, range });
     setOps(r.ops);
-    setHistory((h) => { const kept = h.filter((x) => !x.undone); return [...kept, { n: kept.length + 1, outlier, smooth, steps, range, report: r.report, detectedBefore: detected, skipBefore: skip }]; });   // a new run drops undone ones
+    setHistory((h) => { const kept = h.filter((x) => !x.undone); return [...kept, { n: kept.length + 1, outlier, smooth, range, report: r.report, detectedBefore: detected }]; });   // a new run drops undone ones
     setDetected(null);
     setVersion((v) => v + 1);
     setShow("clean");                               // show the transformed data straight after Apply
@@ -158,7 +152,7 @@ export default function App() {
     const i = history.map((x) => !x.undone).lastIndexOf(true), before = history[i]?.detectedBefore || null;
     setOps(r.ops);
     setHistory((h) => h.map((x, k) => (k === i ? { ...x, undone: true } : x)));
-    setDetected(before); setSkip(history[i]?.skipBefore || []);                            // back to the screen before that Apply: its red detected points return
+    setDetected(before);                            // back to the screen before that Apply: its red detected points return
     setShow(before ? "raw" : r.runs ? "clean" : "both"); setVersion((v) => v + 1);
   });
   const onRedo = () => canRedo && run(async () => {
@@ -216,7 +210,7 @@ export default function App() {
     filename: `${base}_${suffix}_${view === "stacked" ? shown.join("") : col}` });
   // legend name of the processed line: says what was applied
   const active = history.filter((h) => !h.undone);
-  const procLabel = [active.some((h) => h.steps?.enabled) && "steps corrected", active.some((h) => h.outlier.method !== "none") && "outliers removed",
+  const procLabel = [active.some((h) => h.outlier.method !== "none") && "outliers removed",
     active.some((h) => h.smooth.method !== "none") && "smoothed"].filter(Boolean).join(" + ") || "cleaned";
 
   // which data an export / CDF view covers: the file shown, or the whole plot window when several days are shown
@@ -224,7 +218,7 @@ export default function App() {
   const [cdfOpen, setCdfOpen] = useState(false);
 
   const onSaveSettings = () => {
-    const blob = new Blob([JSON.stringify({ instrument: ds.instrument, station: ds.station, file_time: ds.native, time_shown: zone.toUpperCase(), columns: cols, outlier, smooth, steps, history: history.map((h) => ({ outlier: h.outlier, smooth: h.smooth, steps: h.steps, range: h.range })) }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ instrument: ds.instrument, station: ds.station, file_time: ds.native, time_shown: zone.toUpperCase(), columns: cols, outlier, smooth, history: history.map((h) => ({ outlier: h.outlier, smooth: h.smooth, range: h.range })) }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "cleaning_settings.json"; a.click();
   };
@@ -237,7 +231,7 @@ export default function App() {
         <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
           <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, onUpload, busy }} />
           <Connector done={!!ds} />
-          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, steps, setSteps, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, detectedWhere, skip, onReset, canRedo, busy, hasRun: canUndo }} />
+          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, detectedWhere, onReset, canRedo, busy, hasRun: canUndo }} />
           <Connector done={canUndo} />
           <ExportPanel {...{ ds, zone, onPng, onSaveSettings }} query={exportQuery} hasRun={canUndo} hasPlot={!!data} onViewCdf={() => setCdfOpen(true)} />
         </aside>
@@ -262,7 +256,7 @@ export default function App() {
             <Stats ds={ds} zone={zone} onDetails={() => setDetails(true)} />
             {details && <DatasetDetails ds={ds} zone={zone} onClose={() => setDetails(false)} />}
             <FileBar {...{ ds, fileIdx, chooseFile, mode, chooseMode, days, chooseDays, step, canPrev, canNext }} />
-            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version, skip, toggleStep }} onGraph={(gd) => (graph.current = gd)} />
+            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version }} onGraph={(gd) => (graph.current = gd)} />
             <HistoryTable history={history} />
           </>)}
         </main>

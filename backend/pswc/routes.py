@@ -8,7 +8,6 @@ from . import cdfview, pulsations
 from .cdf import write_cdf
 from .cleaning import METHODS, clean_column, noise
 from .cleaning.outliers import apply_outliers
-from .cleaning.steps import correct_steps
 from .config import (DEFAULT_OUTLIER_WINDOW_S, DEFAULT_SMOOTH_WINDOW_S, INSTRUMENT_NAMES, LT_OFFSET_HOURS, MAX_DAYS,
                      AUX_COLUMNS, STATIONS, UNITS)
 from .plotdata import decimate, pack
@@ -25,10 +24,9 @@ def _zone():
 def _offset(zone):
     return pd.Timedelta(hours=LT_OFFSET_HOURS) if zone == "lt" else pd.Timedelta(0)
 
-def _pad_seconds(o, sm, st=None):
+def _pad_seconds(o, sm):
     """Extra data taken around a selected range so the window edges are not distorted."""
-    stp = (st.get("window_s") or 120) + (st.get("max_transition_s") or 30) if st and st.get("enabled") else 0
-    return 1.5 * max(o.get("window_s") or 0, sm.get("window_s") or 0, 5 * (sm.get("halflife_s") or 0), stp)
+    return 1.5 * max(o.get("window_s") or 0, sm.get("window_s") or 0, 5 * (sm.get("halflife_s") or 0))
 
 def _suffix(ops):
     return "clsm" if {"cl", "sm"} <= ops else "cl" if "cl" in ops else "sm" if "sm" in ops else ""
@@ -68,38 +66,31 @@ def upload():
     files = [(f.filename, f.read()) for f in request.files.getlist("files")]
     return jsonify(_new_dataset(files, request.form.get("instrument", "auto"), request.form.get("station", "auto")))
 
-def _col_steps(st, c):
-    """Step settings for one column: the steps the user switched off (UTC times) for that column only."""
-    return {**st, "skip": (st.get("skip_utc") or {}).get(c, [])} if st else st
-
-
 def _apply_run(d, run):
-    """Apply one cleaning run {columns, outlier, smooth, steps, range_utc}. Whole-data runs start again from the raw data;
+    """Apply one cleaning run {columns, outlier, smooth, range_utc}. Whole-data runs start again from the raw data;
     range runs change only their range and keep earlier cleaning elsewhere. Returns the run's report."""
-    raw, o, sm, rng, st = d["raw"], dict(run["outlier"]), run["smooth"], run["range_utc"], run.get("steps") or {}
+    raw, o, sm, rng = d["raw"], dict(run["outlier"]), run["smooth"], run["range_utc"]
     if rng:
         a, e = rng
         o["range_utc"] = (a, e)
     if not rng or d["clean"] is None:
         d["clean"], d["mask"], d["ops"] = raw.copy(), pd.DataFrame(False, index=raw.index, columns=raw.columns), set()
-    pad = pd.Timedelta(seconds=_pad_seconds(o, sm, st)) if rng else None
+    pad = pd.Timedelta(seconds=_pad_seconds(o, sm)) if rng else None
     report = []
     for c in run["columns"]:
         s = raw[c]
         if rng:
-            x, m, steps = clean_column(s.loc[a - pad:e + pad], o, sm, _col_steps(st, c))
+            x, m = clean_column(s.loc[a - pad:e + pad], o, sm)
             x, m = x.loc[a:e], m.loc[a:e]
-            steps = [p for p in steps if a <= p["t"] <= e]
             d["clean"].loc[x.index, c] = x.to_numpy()            # only this range changes; the rest of the cleaned data is kept
             d["mask"].loc[m.index, c] = m.to_numpy()
             s = s.loc[a:e]
         else:
-            x, m, steps = clean_column(s, o, sm, _col_steps(st, c))
+            x, m = clean_column(s, o, sm)
             d["clean"][c], d["mask"][c] = x, m
         report.append({"column": c, "unit": UNITS.get(c, ""), "outliers": int(m.sum()), "outlier_pct": round(100 * float(m.mean()), 3) if len(m) else 0.0,
-                       "noise_before": noise(s), "noise_after": noise(x), "steps": len(steps),
-                       "step_sizes": [round(p["size"], 2) for p in steps]})
-    if o.get("method", "none") != "none" or st.get("enabled"): d["ops"].add("cl")
+                       "noise_before": noise(s), "noise_after": noise(x)})
+    if o.get("method", "none") != "none": d["ops"].add("cl")
     if sm.get("method", "none") != "none": d["ops"].add("sm")
     return report
 
@@ -128,9 +119,7 @@ def process(i):
         rng = (a, e)
     elif b["outlier"].get("method") == "manual":
         raise ValueError("Manual removal needs a selected time range.")
-    st = dict(b.get("steps") or {})
-    st["skip_utc"] = {c: [str(pd.Timestamp(t) - off) for t in ts] for c, ts in (st.pop("skip", None) or {}).items()}   # page sends shown-zone times
-    run = {"columns": list(b["columns"]), "outlier": dict(b["outlier"]), "smooth": dict(b["smooth"]), "steps": st, "range_utc": rng}
+    run = {"columns": list(b["columns"]), "outlier": dict(b["outlier"]), "smooth": dict(b["smooth"]), "range_utc": rng}
     report = _apply_run(d, run)
     d.setdefault("runs", []).append(run)
     d["redo"] = []                                               # a new run discards what was undone
@@ -161,34 +150,27 @@ def redo(i):
 
 @bp.post("/datasets/<i>/detect")
 def detect(i):
-    """Step 1 of cleaning: find steps (if step correction is on) and outliers with the chosen settings, without changing
-    any data. Returns, per column: outlier count and positions, and the steps (time, size). Times in the zone shown."""
+    """Step 1 of cleaning: find the outliers with the chosen method and settings, without changing any data.
+    Returns, per column, how many points would be removed and where they are (times in the zone shown)."""
     d, b = get(i), request.get_json()
     raw, off = d["raw"], _offset((b.get("zone") or "utc").lower())
-    o, rng, st = dict(b["outlier"]), b.get("range"), dict(b.get("steps") or {})
-    find_out = o.get("method", "none") not in ("none", "manual")
-    if not find_out and not st.get("enabled"):
-        raise ValueError("Choose an outlier method or turn on step correction to detect anything.")
+    o, rng = dict(b["outlier"]), b.get("range")
+    if o.get("method", "none") in ("none", "manual"):
+        raise ValueError("Choose an outlier method to detect outliers.")
     a = e = pad = None
     if rng:
         a, e = pd.Timestamp(rng["start"]) - off, pd.Timestamp(rng["end"]) - off
-        pad = pd.Timedelta(seconds=_pad_seconds(o, {}, st))
+        pad = pd.Timedelta(seconds=_pad_seconds(o, {}))
     out = {}
     for c in b["columns"]:
         s = raw[c].loc[a - pad:e + pad] if rng else raw[c]
-        steps, s0 = [], s
-        if st.get("enabled"):
-            s0, _, steps = correct_steps(s, {**st, "skip": []})   # all steps are listed; the page lets the user switch some off
-            if rng:
-                steps = [p for p in steps if a <= p["t"] <= e]
-        m = (apply_outliers(s0, o)[1] if find_out else pd.Series(False, index=s.index)) & s.notna()
+        _, m = apply_outliers(s, o)
+        m = m & s.notna()
         if rng:
             m = m.loc[a:e]
-        hit = s[m.reindex(s.index, fill_value=False)]                # drawn on the raw line
+        hit = s[m.reindex(s.index, fill_value=False)]
         hit = hit.iloc[:: max(1, len(hit) // 3000)]                  # enough points to draw
-        out[c] = {"count": int(m.sum()), **pack(hit.index + off, hit.to_numpy(float)),
-                  "steps": [{"t": str(p["t"] + off)[:19], "size": round(p["size"], 3), "before": round(p["before"], 3),
-                             "after": round(p["after"], 3)} for p in steps]}
+        out[c] = {"count": int(m.sum()), **pack(hit.index + off, hit.to_numpy(float))}
     return jsonify(out)
 
 
