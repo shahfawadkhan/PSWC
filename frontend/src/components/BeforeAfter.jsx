@@ -20,7 +20,7 @@ export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLa
     margin: { l: 90, r: 24, t: 92, b: 50 }, uirevision: `${c}${win.start}${win.end}${same}`,   // room for the 3-line title
     title: { text: `${title}<br><span style="font-size:11px;color:#64748B">${c}: before and after cleaning${hasClean ? ` (${procLabel})` : ""}</span>`,
       font: { size: 12.5, color: "#0F172A" }, x: 0, xref: "paper", xanchor: "left", y: 0.97, yref: "container", yanchor: "top" },   // near the top, with a little space above
-    xaxis: { range: zoom || [win.start, win.end], minallowed: win.start, maxallowed: win.end, title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID,
+    xaxis: { range: zoom || [win.start, win.end], type: "date", minallowed: win.start, maxallowed: win.end,   /* type set: with no data yet Plotly would guess "linear" and fail on the time limits */ title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID,
       showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: hasClean ? "y3" : "y", showspikes: true, spikedash: "dot", spikecolor: "#94A3B8", spikethickness: 1 },
     yaxis: ax(hasClean ? [0.6, 1] : [0, 1], `Before${u}`),
     annotations: [],

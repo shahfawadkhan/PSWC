@@ -71,7 +71,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
     uirevision: `${ds.id}${view}${col}${zone}${win.start}${win.end}${mode}`,   // switching raw/cleaned rescales the y axis
     margin: { l: 84, r: 24, t: 78, b: 84 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
     hovermode: "x unified", hoverlabel: { bgcolor: "#fff", bordercolor: LINE, font: { family: FONT.family, size: 12, color: "#0F172A" } },
-    xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: zoom || [win.start, win.end], minallowed: win.start, maxallowed: win.end, gridcolor: GRID,
+    xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: zoom || [win.start, win.end], type: "date", minallowed: win.start, maxallowed: win.end,   /* type set: with no data yet Plotly would guess "linear" and fail on the time limits */ gridcolor: GRID,
       showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: n > 1 ? `y${n}` : "y", showspikes: true, spikecolor: "#94A3B8", spikethickness: 1, spikedash: "dot" },
     legend: { orientation: "h", x: 0.5, xanchor: "center", yref: "container", y: 0.01, yanchor: "bottom", font: { size: 11.5 } },   // below the time-axis title
   };

@@ -53,7 +53,7 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
     margin: { l: 84, r: 70, t: 56, b: 50 }, uirevision: `${ds.id}${band}${comps.join("")}${win.start}`,
     title: { text: `${title}<br><span style="font-size:11px;color:#64748B">${band}: ${res ? `${fmtP(res.min_s)} – ${fmtP(res.max_s)}` : ""} band-pass (FFT)</span>`,
       font: { size: 12.5, color: "#0F172A" }, x: 0, xref: "paper", xanchor: "left", y: 1, yref: "paper", yanchor: "bottom", pad: { b: 8 } },
-    xaxis: { range: xr, minallowed: win.start, maxallowed: win.end, title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID, showline: true,
+    xaxis: { range: xr, type: "date", minallowed: win.start, maxallowed: win.end,   /* type set: with no data yet Plotly would guess "linear" and fail on the time limits */ title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID, showline: true,
       linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: nP + (hasSp ? 1 : 0) > 1 ? `y${nP + (hasSp ? 1 : 0)}` : "y" },   // time axis under the bottom panel
     shapes: (res?.events || []).map((e) => ({ type: "rect", xref: "x", yref: "paper", x0: e.start, x1: e.end, y0: 0, y1: 1,
       fillcolor: "rgba(245,158,11,0.10)", line: { width: 0 }, layer: "below" })),
