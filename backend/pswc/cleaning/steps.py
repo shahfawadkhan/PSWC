@@ -98,18 +98,46 @@ def find_steps(s, st):
     return steps
 
 
+def pair_steps(steps):
+    """Pair each step with a later step in the opposite direction (something arrives, then leaves), innermost first.
+    Returns (pairs as (i, j) index tuples, indices of unpaired steps)."""
+    stack, pairs = [], []
+    for k, p in enumerate(steps):
+        if stack and np.sign(p["size"]) != np.sign(steps[stack[-1]]["size"]):
+            pairs.append((stack.pop(), k))
+        else:
+            stack.append(k)
+    return pairs, stack
+
+
+def _skipped(p, skip):
+    return any(abs((p["t"] - pd.Timestamp(x)).total_seconds()) <= 10 for x in skip)
+
+
 def correct_steps(s, st, steps=None):
-    """Shift the data after each step back by its size (the level before the first step is kept) and replace the
-    samples during each jump by a straight line. Returns (corrected series, mask of jump samples, steps)."""
+    """Correct the steps that are not skipped. Returns (corrected series, mask of jump samples, steps corrected).
+    mode "between" (default): paired steps (arrive / leave) move only the data between them, by a shift that goes
+      linearly from the first step's size to the second's, so both ends join up; data outside stays as recorded.
+      A step without a partner is treated as in "after".
+    mode "after": the level before the first step is kept; all data after each step is shifted back by its size.
+    The samples during each jump are replaced by a straight line."""
     steps = find_steps(s, st) if steps is None else steps
+    steps = [p for p in steps if not _skipped(p, st.get("skip") or [])]
     x, mask = s.copy(), pd.Series(False, index=s.index)
     if not steps:
         return x, mask, steps
+    tv = s.index
     shift = np.zeros(len(s))
+    pairs, single = pair_steps(steps) if st.get("mode", "between") == "between" else ([], list(range(len(steps))))
+    for i, j in pairs:
+        a, b = steps[i], steps[j]
+        inside = (tv > a["t"]) & (tv <= b["t"])
+        f = ((tv[inside] - a["t"]) / (b["t"] - a["t"])).to_numpy(float)
+        shift[inside] += a["size"] * (1 - f) - b["size"] * f              # +size of the first step ... -size of the second
+    for k in single:
+        shift[tv > steps[k]["t"]] += steps[k]["size"]
     for p in steps:
-        after = s.index > p["t"]
-        shift[after] += p["size"]
-        mask |= (s.index >= p["a"]) & (s.index <= p["b"])
+        mask |= (tv >= p["a"]) & (tv <= p["b"])
     x = (s - shift).mask(mask)
     x = x.where(~mask, x.interpolate(method="time", limit_area="inside"))
     return x, mask & s.notna(), steps

@@ -5,6 +5,7 @@ import { card, segWrap, seg } from "../ui";
 import ComparePanel from "./ComparePanel";
 import BeforeAfter from "./BeforeAfter";
 import PulsationPanel from "./PulsationPanel";
+import { stepTrace, stepShapes, clickedStep } from "../steps";
 import { useState } from "react";
 
 const Plot = (factory.default || factory)(Plotly);
@@ -52,7 +53,7 @@ function Readouts({ cols, data, units }) {
 const undoBtn = "inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
 
 // One panel per column, all on one shared time axis (zooming one zooms all).
-export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version }) {
+export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version, skip = [], toggleStep, stepMode }) {
   const cols = data ? shown.filter((c) => data[c]) : [];
   const [cmp, setCmp] = useState("ba");             // Compare: "ba" = before / after cleaning (current data), "inst" = instruments
   const inst = view === "compare" && cmp === "inst";
@@ -74,6 +75,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
     xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: zoom || [win.start, win.end], type: "date", minallowed: win.start, maxallowed: win.end,   /* type set: with no data yet Plotly would guess "linear" and fail on the time limits */ gridcolor: GRID,
       showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: n > 1 ? `y${n}` : "y", showspikes: true, spikecolor: "#94A3B8", spikethickness: 1, spikedash: "dot" },
     legend: { orientation: "h", x: 0.5, xanchor: "center", yref: "container", y: 0.01, yanchor: "bottom", font: { size: 11.5 } },   // below the time-axis title
+    shapes: [],
   };
   cols.forEach((c, i) => {
     const d = data[c], ya = i ? `y${i + 1}` : "y", top = 1 - i * (h + gap);
@@ -88,13 +90,11 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
       traces.push({ x: k.t, y: k.v, name: `detected outliers (press Apply to remove)`, yaxis: ya, legendgroup: "det", showlegend: first,
         type: "scatter", mode: "markers", marker: { color: C.out, size: 7, symbol: "circle-open", line: { color: C.out, width: 2 } }, hovertemplate: "%{y:.2f} (outlier)" });
     }
-    const S = detected?.[c]?.steps || [];   // steps found by Detect: orange diamonds at the middle of each jump, with its size
-    if (S.length && mode !== "clean")
-      traces.push({ ...{ x: S.map((p) => p.t), y: S.map((p) => (p.before + p.after) / 2), type: "scatter", mode: "markers+text",
-        text: S.map((p) => `${p.size > 0 ? "+" : "−"}${Math.abs(p.size).toFixed(1)}`), textposition: "middle right", textfont: { size: 10, color: "#B45309" },
-        marker: { color: "#F59E0B", size: 11, symbol: "diamond-tall", line: { color: "#B45309", width: 1 } },
-        customdata: S.map((p) => [p.size, p.before, p.after]),
-        hovertemplate: "step %{customdata[0]:+.2f}<br>level %{customdata[1]:.2f} → %{customdata[2]:.2f}<extra></extra>" }, name: "detected steps (press Apply to correct)", yaxis: ya, legendgroup: "steps", showlegend: first });
+    const S = detected?.[c]?.steps || [];   // steps found by Detect: diamonds at the middle of each jump (click = skip / keep)
+    if (S.length && mode !== "clean") {
+      traces.push(stepTrace(S, c, skip, { name: "detected steps (click one to skip it; Apply corrects the rest)", yaxis: ya, legendgroup: "steps", showlegend: first }));
+      layout.shapes.push(...stepShapes(S, c, skip, stepMode, ya, win.end));
+    }
     layout[first ? "yaxis" : `yaxis${i + 1}`] = {
       domain: [Math.max(0, top - h), top], title: { text: unit ? `${c} (${unit})` : c, font: { size: 12, color: "#0F172A" } },
       exponentformat: "none", tickformat: "~f", hoverformat: ".2f", separatethousands: false,   // plain numbers: no "k", no commas
@@ -160,10 +160,10 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
       {view === "pulsations" ? <PulsationPanel ds={ds} zone={zone} win={win} hasRun={canUndo} title={title} version={version} />
         : inst ? <ComparePanel datasets={datasets} ds={ds} zone={zone} win={win} title={title} />
         : view === "compare" ? (cols[0] ? <BeforeAfter c={cols[0]} d={data[cols[0]]} unit={ds.units?.[cols[0]]} zone={zone} win={win} zoom={zoom} title={title}
-            procLabel={procLabel} detected={detected?.[cols[0]]} onRelayout={onRelayout} /> : null) : (<>
+            procLabel={procLabel} detected={detected?.[cols[0]]} onRelayout={onRelayout} skip={skip} toggleStep={toggleStep} stepMode={stepMode} /> : null) : (<>
         {cols.length > 0 && <Readouts cols={cols} data={data} units={ds.units} />}
         <div className="mt-3 overflow-hidden rounded-xl border border-slate-100">
-          <Plot data={traces} layout={layout} onRelayout={onRelayout} onInitialized={(f, gd) => onGraph(gd)} onUpdate={(f, gd) => onGraph(gd)}
+          <Plot data={traces} layout={layout} onRelayout={onRelayout} onClick={(ev) => { const s = clickedStep(ev); if (s && toggleStep) toggleStep(s.col, s.t); }} onInitialized={(f, gd) => onGraph(gd)} onUpdate={(f, gd) => onGraph(gd)}
             useResizeHandler style={{ width: "100%", height }}
             config={{ displaylogo: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"] }} />
         </div>

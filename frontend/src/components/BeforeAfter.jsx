@@ -1,13 +1,14 @@
 import { useState } from "react";
 import factory from "react-plotly.js/factory";
 import Plotly from "plotly.js-cartesian-dist-min";
+import { stepTrace, stepShapes, clickedStep } from "../steps";
 
 const Plot = (factory.default || factory)(Plotly);
 const FONT = { family: "Inter, Segoe UI, sans-serif", size: 11.5, color: "#334155" };
 const GRID = "#EEF1F5", LINE = "#CBD5E1";
 
 // The current component before cleaning (top), after cleaning (middle) and the difference (bottom), on one time axis.
-export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLabel, detected, onRelayout }) {
+export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLabel, detected, onRelayout, skip = [], toggleStep, stepMode }) {
   const [same, setSame] = useState(false);       // same y scale for before and after
   const hasClean = !!d?.clean;
   const u = unit ? ` (${unit})` : "";
@@ -30,12 +31,11 @@ export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLa
   ];
   if (removed) traces.push({ x: removed.t, y: removed.v, yaxis: "y", name: hasClean ? "removed" : "detected", type: "scatter", mode: "markers",
     marker: { color: "#DC2626", size: 6, symbol: hasClean ? "circle" : "circle-open", line: { color: hasClean ? "#fff" : "#DC2626", width: hasClean ? 0.8 : 2 } }, hovertemplate: "%{y:.2f} (outlier)" });
-  const S = detected?.steps || [];   // steps found by Detect (until Apply): orange diamonds on the before panel
-  if (S.length) traces.push({ ...{ x: S.map((p) => p.t), y: S.map((p) => (p.before + p.after) / 2), type: "scatter", mode: "markers+text",
-        text: S.map((p) => `${p.size > 0 ? "+" : "−"}${Math.abs(p.size).toFixed(1)}`), textposition: "middle right", textfont: { size: 10, color: "#B45309" },
-        marker: { color: "#F59E0B", size: 11, symbol: "diamond-tall", line: { color: "#B45309", width: 1 } },
-        customdata: S.map((p) => [p.size, p.before, p.after]),
-        hovertemplate: "step %{customdata[0]:+.2f}<br>level %{customdata[1]:.2f} → %{customdata[2]:.2f}<extra></extra>" }, yaxis: "y", name: "steps" });
+  const S = detected?.steps || [];   // steps found by Detect (until Apply): diamonds on the before panel (click = skip / keep)
+  if (S.length) {
+    traces.push(stepTrace(S, c, skip, { yaxis: "y", name: "steps" }));
+    layout.shapes = stepShapes(S, c, skip, stepMode, "y", win.end);
+  }
   if (hasClean) {
     layout.yaxis2 = ax([0.27, 0.56], `After${u}`, same ? { matches: "y" } : {});
     layout.yaxis3 = ax([0, 0.2], `Difference${u}`, { zeroline: true, zerolinecolor: "#CBD5E1" });
@@ -53,7 +53,7 @@ export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLa
         </label>
       )}
       <div className="overflow-hidden rounded-xl border border-slate-100">
-        <Plot data={traces} layout={layout} onRelayout={onRelayout} useResizeHandler style={{ width: "100%", height }}
+        <Plot data={traces} layout={layout} onRelayout={onRelayout} onClick={(ev) => { const s = clickedStep(ev); if (s && toggleStep) toggleStep(s.col, s.t); }} useResizeHandler style={{ width: "100%", height }}
           config={{ displaylogo: false, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"],
             toImageOptions: { filename: `before_after_${c}`, width: 1600, height: Math.max(900, height * 1.3) } }} />
       </div>

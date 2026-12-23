@@ -68,6 +68,11 @@ def upload():
     files = [(f.filename, f.read()) for f in request.files.getlist("files")]
     return jsonify(_new_dataset(files, request.form.get("instrument", "auto"), request.form.get("station", "auto")))
 
+def _col_steps(st, c):
+    """Step settings for one column: the steps the user switched off (UTC times) for that column only."""
+    return {**st, "skip": (st.get("skip_utc") or {}).get(c, [])} if st else st
+
+
 def _apply_run(d, run):
     """Apply one cleaning run {columns, outlier, smooth, steps, range_utc}. Whole-data runs start again from the raw data;
     range runs change only their range and keep earlier cleaning elsewhere. Returns the run's report."""
@@ -82,14 +87,14 @@ def _apply_run(d, run):
     for c in run["columns"]:
         s = raw[c]
         if rng:
-            x, m, steps = clean_column(s.loc[a - pad:e + pad], o, sm, st)
+            x, m, steps = clean_column(s.loc[a - pad:e + pad], o, sm, _col_steps(st, c))
             x, m = x.loc[a:e], m.loc[a:e]
             steps = [p for p in steps if a <= p["t"] <= e]
             d["clean"].loc[x.index, c] = x.to_numpy()            # only this range changes; the rest of the cleaned data is kept
             d["mask"].loc[m.index, c] = m.to_numpy()
             s = s.loc[a:e]
         else:
-            x, m, steps = clean_column(s, o, sm, st)
+            x, m, steps = clean_column(s, o, sm, _col_steps(st, c))
             d["clean"][c], d["mask"][c] = x, m
         report.append({"column": c, "unit": UNITS.get(c, ""), "outliers": int(m.sum()), "outlier_pct": round(100 * float(m.mean()), 3) if len(m) else 0.0,
                        "noise_before": noise(s), "noise_after": noise(x), "steps": len(steps),
@@ -123,7 +128,9 @@ def process(i):
         rng = (a, e)
     elif b["outlier"].get("method") == "manual":
         raise ValueError("Manual removal needs a selected time range.")
-    run = {"columns": list(b["columns"]), "outlier": dict(b["outlier"]), "smooth": dict(b["smooth"]), "steps": dict(b.get("steps") or {}), "range_utc": rng}
+    st = dict(b.get("steps") or {})
+    st["skip_utc"] = {c: [str(pd.Timestamp(t) - off) for t in ts] for c, ts in (st.pop("skip", None) or {}).items()}   # page sends shown-zone times
+    run = {"columns": list(b["columns"]), "outlier": dict(b["outlier"]), "smooth": dict(b["smooth"]), "steps": st, "range_utc": rng}
     report = _apply_run(d, run)
     d.setdefault("runs", []).append(run)
     d["redo"] = []                                               # a new run discards what was undone
@@ -171,7 +178,7 @@ def detect(i):
         s = raw[c].loc[a - pad:e + pad] if rng else raw[c]
         steps, s0 = [], s
         if st.get("enabled"):
-            s0, _, steps = correct_steps(s, st)
+            s0, _, steps = correct_steps(s, {**st, "skip": []})   # all steps are listed; the page lets the user switch some off
             if rng:
                 steps = [p for p in steps if a <= p["t"] <= e]
         m = (apply_outliers(s0, o)[1] if find_out else pd.Series(False, index=s.index)) & s.notna()
