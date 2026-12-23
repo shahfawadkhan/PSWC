@@ -1,9 +1,37 @@
 import Section from "./Section";
 import MethodPicker from "./MethodPicker";
 import { Icon, Spinner } from "../icons";
-import { textInputCls, primaryBtn, ghostBtn, secondaryBtn, labelCls, hintCls, segWrap, seg, chip } from "../ui";
+import { textInputCls, inputCls, primaryBtn, ghostBtn, secondaryBtn, labelCls, hintCls, segWrap, seg, chip } from "../ui";
 
-export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, onReset, canRedo, busy, hasRun }) {
+const fmtStep = (v) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`;
+
+// Step (level-shift) correction: a sudden, lasting jump (car parked by the sensor, equipment moved) is joined up again.
+function StepPicker({ steps, setSteps }) {
+  const set = (k, v) => setSteps({ ...steps, [k]: v });
+  const num = (k, label, title) => (
+    <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-600" title={title}>
+      <span>{label}</span>
+      <input type="number" step="any" className={inputCls} value={steps[k] ?? ""} onChange={(e) => set(k, parseFloat(e.target.value))} />
+    </div>
+  );
+  return (
+    <div className={`mt-3 rounded-xl p-3 ring-1 transition ${steps.enabled ? "bg-amber-50/60 ring-amber-100" : "bg-slate-50 ring-slate-100"}`}>
+      <label className="flex cursor-pointer items-center justify-between gap-2" title="Find sudden, lasting level changes and shift the data after each one back, so the levels join up. Review the steps (Detect) before applying: a real sudden event can also look like a step.">
+        <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <svg viewBox="0 0 16 16" className="h-4 w-4 text-amber-600" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M1.5 4.5h6v7h7" /></svg>Step correction
+        </span>
+        <input type="checkbox" className="h-4 w-4 rounded accent-amber-600" checked={steps.enabled} onChange={(e) => set("enabled", e.target.checked)} />
+      </label>
+      {steps.enabled && (<>
+        {num("min_nT", "Minimum step (column unit)", "Smaller level changes are left alone")}
+        {num("max_transition_s", "Longest jump time (s)", "A step must happen within this time; slower changes are natural variation and are left alone")}
+        {num("window_s", "Level window (s)", "How long the level must stay flat before and after the jump")}
+      </>)}
+    </div>
+  );
+}
+
+export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, steps, setSteps, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, detectedWhere, onReset, canRedo, busy, hasRun }) {
   const ready = ds && methods;
   const toggle = (c) => setCols(cols.includes(c) ? cols.filter((x) => x !== c) : [...cols, c]);
   const Z = zone.toUpperCase();
@@ -16,6 +44,7 @@ export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, 
           {ds.columns.map((c) => <button key={c} type="button" onClick={() => toggle(c)} className={chip(cols.includes(c))}>{c}</button>)}
         </div>
 
+        <StepPicker steps={steps} setSteps={setSteps} />
         <MethodPicker title="Outliers" icon={<Icon name="alert" className="h-4 w-4 text-rose-500" />} group="outlier" methods={methods} ds={ds} state={outlier} setState={setOutlier} />
         {outlier.method === "manual" && (
           <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800 ring-1 ring-sky-100">
@@ -48,12 +77,17 @@ export default function CleanPanel({ ds, methods, zone, cols, setCols, outlier, 
 
         {/* step 1: Detect marks the outliers in red, nothing changes; step 2: Apply removes them (and smooths) */}
         <button className={`${ghostBtn} mt-5 justify-center`} onClick={onDetect}
-          disabled={busy || !cols.length || ["none", "manual"].includes(outlier.method)}>
-          <Icon name="search" className="h-4 w-4" /> 1 · Detect outliers
+          disabled={busy || !cols.length || (["none", "manual"].includes(outlier.method) && !steps.enabled)}>
+          <Icon name="search" className="h-4 w-4" /> 1 · Detect {steps.enabled ? (["none", "manual"].includes(outlier.method) ? "steps" : "steps & outliers") : "outliers"}
         </button>
         {detected && (
           <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800 ring-1 ring-rose-100">
-            {Object.entries(detected).map(([c, v]) => `${c}: ${v.count.toLocaleString()}`).join(" · ")} outliers found (red). Press Apply to remove them.
+            {!["none", "manual"].includes(outlier.method) && <>{Object.entries(detected).map(([c, v]) => `${c}: ${v.count.toLocaleString()}`).join(" · ")} outliers found (red). </>}
+            {steps.enabled && (Object.values(detected).some((v) => v.steps?.length)
+              ? <span className="text-amber-800">Steps (orange): {Object.entries(detected).filter(([, v]) => v.steps?.length)
+                  .map(([c, v]) => `${c} ${v.steps.map((p) => fmtStep(p.size)).join(", ")}`).join(" · ")}. </span>
+              : <span className="text-slate-600">No steps found. </span>)}
+            {detectedWhere ? `Searched ${detectedWhere}. ` : ""}Press Apply to correct them.
           </p>
         )}
         <button className={`${primaryBtn} mt-2`} onClick={onApply} disabled={busy || !cols.length}>

@@ -1,9 +1,10 @@
 import factory from "react-plotly.js/factory";
-import Plotly from "plotly.js-basic-dist-min";
+import Plotly from "plotly.js-cartesian-dist-min";
 import { Icon } from "../icons";
 import { card, segWrap, seg } from "../ui";
 import ComparePanel from "./ComparePanel";
 import BeforeAfter from "./BeforeAfter";
+import PulsationPanel from "./PulsationPanel";
 import { useState } from "react";
 
 const Plot = (factory.default || factory)(Plotly);
@@ -51,7 +52,7 @@ function Readouts({ cols, data, units }) {
 const undoBtn = "inline-flex h-8 items-center gap-1.5 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-white";
 
 // One panel per column, all on one shared time axis (zooming one zooms all).
-export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom }) {
+export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, onGraph, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version }) {
   const cols = data ? shown.filter((c) => data[c]) : [];
   const [cmp, setCmp] = useState("ba");             // Compare: "ba" = before / after cleaning (current data), "inst" = instruments
   const inst = view === "compare" && cmp === "inst";
@@ -70,7 +71,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
     uirevision: `${ds.id}${view}${col}${zone}${win.start}${win.end}${mode}`,   // switching raw/cleaned rescales the y axis
     margin: { l: 84, r: 24, t: 78, b: 84 }, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
     hovermode: "x unified", hoverlabel: { bgcolor: "#fff", bordercolor: LINE, font: { family: FONT.family, size: 12, color: "#0F172A" } },
-    xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: zoom || [win.start, win.end], gridcolor: GRID,
+    xaxis: { title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 8 }, range: zoom || [win.start, win.end], minallowed: win.start, maxallowed: win.end, gridcolor: GRID,
       showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: n > 1 ? `y${n}` : "y", showspikes: true, spikecolor: "#94A3B8", spikethickness: 1, spikedash: "dot" },
     legend: { orientation: "h", x: 0.5, xanchor: "center", yref: "container", y: 0.01, yanchor: "bottom", font: { size: 11.5 } },   // below the time-axis title
   };
@@ -87,6 +88,13 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
       traces.push({ x: k.t, y: k.v, name: `detected outliers (press Apply to remove)`, yaxis: ya, legendgroup: "det", showlegend: first,
         type: "scatter", mode: "markers", marker: { color: C.out, size: 7, symbol: "circle-open", line: { color: C.out, width: 2 } }, hovertemplate: "%{y:.2f} (outlier)" });
     }
+    const S = detected?.[c]?.steps || [];   // steps found by Detect: orange diamonds at the middle of each jump, with its size
+    if (S.length && mode !== "clean")
+      traces.push({ ...{ x: S.map((p) => p.t), y: S.map((p) => (p.before + p.after) / 2), type: "scatter", mode: "markers+text",
+        text: S.map((p) => `${p.size > 0 ? "+" : "−"}${Math.abs(p.size).toFixed(1)}`), textposition: "middle right", textfont: { size: 10, color: "#B45309" },
+        marker: { color: "#F59E0B", size: 11, symbol: "diamond-tall", line: { color: "#B45309", width: 1 } },
+        customdata: S.map((p) => [p.size, p.before, p.after]),
+        hovertemplate: "step %{customdata[0]:+.2f}<br>level %{customdata[1]:.2f} → %{customdata[2]:.2f}<extra></extra>" }, name: "detected steps (press Apply to correct)", yaxis: ya, legendgroup: "steps", showlegend: first });
     layout[first ? "yaxis" : `yaxis${i + 1}`] = {
       domain: [Math.max(0, top - h), top], title: { text: unit ? `${c} (${unit})` : c, font: { size: 12, color: "#0F172A" } },
       exponentformat: "none", tickformat: "~f", hoverformat: ".2f", separatethousands: false,   // plain numbers: no "k", no commas
@@ -114,6 +122,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
             <button className={seg(view === "single")} onClick={() => setView("single")}>Single</button>
             <button className={seg(view === "stacked")} onClick={() => setView("stacked")}>Stacked</button>
             <button className={seg(view === "compare")} onClick={() => setView("compare")} title="Before / after cleaning, or several instruments">Compare</button>
+            <button className={seg(view === "pulsations")} onClick={() => setView("pulsations")} title="Pi / Pc pulsations: FFT band-pass, inverse FFT, spectrogram and detected events">Pulsations</button>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -128,7 +137,7 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
               </button>
             </div>
           )}
-          {hasClean && view !== "compare" && (
+          {hasClean && view !== "compare" && view !== "pulsations" && (
             <div className={segWrap} title="Raw = original data; Cleaned = after outlier removal / smoothing; Both = compare, with removed points in red">
               {[["raw", "Raw"], ["clean", "Cleaned"], ["both", "Both"]].map(([k, t]) => (
                 <button key={k} className={seg(mode === k)} onClick={() => setShow(k)}>{t}</button>
@@ -148,7 +157,8 @@ export default function PlotCard({ ds, datasets = [], zone, col, setCol, view, s
           )}
         </div>
       </div>
-      {inst ? <ComparePanel datasets={datasets} ds={ds} zone={zone} win={win} title={title} />
+      {view === "pulsations" ? <PulsationPanel ds={ds} zone={zone} win={win} hasRun={canUndo} title={title} version={version} />
+        : inst ? <ComparePanel datasets={datasets} ds={ds} zone={zone} win={win} title={title} />
         : view === "compare" ? (cols[0] ? <BeforeAfter c={cols[0]} d={data[cols[0]]} unit={ds.units?.[cols[0]]} zone={zone} win={win} zoom={zoom} title={title}
             procLabel={procLabel} detected={detected?.[cols[0]]} onRelayout={onRelayout} /> : null) : (<>
         {cols.length > 0 && <Readouts cols={cols} data={data} units={ds.units} />}

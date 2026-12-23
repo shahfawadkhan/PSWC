@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import factory from "react-plotly.js/factory";
-import Plotly from "plotly.js-basic-dist-min";
+import Plotly from "plotly.js-cartesian-dist-min";
 import { viewCdf, openCdfFile, cdfSeries, cdfRows, cdfValidate, cdfFileUrl, processCdf } from "../api";
 import { Icon, Spinner } from "../icons";
 import { segWrap, seg, secondaryBtn, textInputCls } from "../ui";

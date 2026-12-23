@@ -1,6 +1,6 @@
 import { useState } from "react";
 import factory from "react-plotly.js/factory";
-import Plotly from "plotly.js-basic-dist-min";
+import Plotly from "plotly.js-cartesian-dist-min";
 
 const Plot = (factory.default || factory)(Plotly);
 const FONT = { family: "Inter, Segoe UI, sans-serif", size: 11.5, color: "#334155" };
@@ -20,7 +20,7 @@ export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLa
     margin: { l: 90, r: 24, t: 92, b: 50 }, uirevision: `${c}${win.start}${win.end}${same}`,   // room for the 3-line title
     title: { text: `${title}<br><span style="font-size:11px;color:#64748B">${c}: before and after cleaning${hasClean ? ` (${procLabel})` : ""}</span>`,
       font: { size: 12.5, color: "#0F172A" }, x: 0, xref: "paper", xanchor: "left", y: 0.97, yref: "container", yanchor: "top" },   // near the top, with a little space above
-    xaxis: { range: zoom || [win.start, win.end], title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID,
+    xaxis: { range: zoom || [win.start, win.end], minallowed: win.start, maxallowed: win.end, title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID,
       showline: true, linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: hasClean ? "y3" : "y", showspikes: true, spikedash: "dot", spikecolor: "#94A3B8", spikethickness: 1 },
     yaxis: ax(hasClean ? [0.6, 1] : [0, 1], `Before${u}`),
     annotations: [],
@@ -30,6 +30,12 @@ export default function BeforeAfter({ c, d, unit, zone, win, zoom, title, procLa
   ];
   if (removed) traces.push({ x: removed.t, y: removed.v, yaxis: "y", name: hasClean ? "removed" : "detected", type: "scatter", mode: "markers",
     marker: { color: "#DC2626", size: 6, symbol: hasClean ? "circle" : "circle-open", line: { color: hasClean ? "#fff" : "#DC2626", width: hasClean ? 0.8 : 2 } }, hovertemplate: "%{y:.2f} (outlier)" });
+  const S = detected?.steps || [];   // steps found by Detect (until Apply): orange diamonds on the before panel
+  if (S.length) traces.push({ ...{ x: S.map((p) => p.t), y: S.map((p) => (p.before + p.after) / 2), type: "scatter", mode: "markers+text",
+        text: S.map((p) => `${p.size > 0 ? "+" : "−"}${Math.abs(p.size).toFixed(1)}`), textposition: "middle right", textfont: { size: 10, color: "#B45309" },
+        marker: { color: "#F59E0B", size: 11, symbol: "diamond-tall", line: { color: "#B45309", width: 1 } },
+        customdata: S.map((p) => [p.size, p.before, p.after]),
+        hovertemplate: "step %{customdata[0]:+.2f}<br>level %{customdata[1]:.2f} → %{customdata[2]:.2f}<extra></extra>" }, yaxis: "y", name: "steps" });
   if (hasClean) {
     layout.yaxis2 = ax([0.27, 0.56], `After${u}`, same ? { matches: "y" } : {});
     layout.yaxis3 = ax([0, 0.2], `Difference${u}`, { zeroline: true, zerolinecolor: "#CBD5E1" });

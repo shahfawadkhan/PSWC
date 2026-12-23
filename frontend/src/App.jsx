@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getMethods, getSeries, getStations, processRun, detectOutliers, resetCleaning, undoRun, redoRun, uploadFiles, wakeServer, NetworkError } from "./api";
-import Plotly from "plotly.js-basic-dist-min";
+import Plotly from "plotly.js-cartesian-dist-min";
 import { addDays, addSeconds } from "./time";
 import Header from "./components/Header";
 import UploadPanel from "./components/UploadPanel";
@@ -33,6 +33,7 @@ export default function App() {
   const [col, setCol] = useState("");
   const [outlier, setOutlier] = useState({ method: "none" });
   const [smooth, setSmooth] = useState({ method: "none" });
+  const [steps, setSteps] = useState({ enabled: false, min_nT: 3, window_s: 120, max_transition_s: 30 });   // step (level-shift) correction
   const [scope, setScope] = useState("file");       // clean "all" files, "this file" (default) or a selected "range"
   const [rStart, setRStart] = useState("");
   const [rEnd, setREnd] = useState("");
@@ -42,7 +43,8 @@ export default function App() {
   const [view, setView] = useState("single");       // "single" = one component, "stacked" = all components in panels
   const [show, setShow] = useState("both");         // plot shows "raw", "clean" (after cleaning) or "both"
   const [detected, setDetected] = useState(null);   // { column: {count, t, v} } from "Detect outliers", shown in red until Apply
-  useEffect(() => { setDetected(null); }, [ds, outlier, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // settings changed: detect again
+  const [detectedWhere, setDetectedWhere] = useState("");   // which part of the data Detect searched, said in the red note
+  useEffect(() => { setDetected(null); }, [ds, outlier, steps, cols.join("|"), scope, fileIdx, rStart, rEnd]);   // settings changed: detect again
   const req = useRef(0);                            // ignores answers to older plot requests
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,7 +76,7 @@ export default function App() {
     }
   }
 
-  const shown = !ds ? [] : view === "stacked" ? ds.columns.filter((c) => !AUX_COLUMNS.includes(c)) : col ? [col] : [];   // Single and Compare (before/after) use the chosen column
+  const shown = !ds || view === "pulsations" ? [] : view === "stacked" ? ds.columns.filter((c) => !AUX_COLUMNS.includes(c)) : col ? [col] : [];   // Single and Compare (before/after) use the chosen column; Pulsations loads its own data
   const loadSeries = (range) => {
     if (!ds || !win || !shown.length) return;
     const n = ++req.current, r = range || [win.start, win.end];
@@ -109,7 +111,7 @@ export default function App() {
     setDatasets((l) => [...l.filter((x) => x.id !== d.id), d].slice(-4));
     if (view === "compare") setView("single");
     setCols(d.columns.filter((c) => !AUX_COLUMNS.includes(c))); setCol(d.columns[0]);
-    setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" });
+    setHistory([]); setData(null); setOutlier({ method: "none" }); setSmooth({ method: "none" }); setSteps((s) => ({ ...s, enabled: false }));
     setScope("file"); setRStart(""); setREnd(""); setOps([]); setShow("both");
   };
 
@@ -123,16 +125,20 @@ export default function App() {
 
   // step 1: mark the outliers in red on the raw data; nothing is changed yet
   const onDetect = () => run(async () => {
-    setDetected(await detectOutliers(ds.id, { columns: cols, outlier, zone, range: cleanRange() }));
+    setDetected(await detectOutliers(ds.id, { columns: cols, outlier, steps, zone, range: cleanRange() }));
+    const f = ds.files[fileIdx], many = ds.files.length > 1;
+    setDetectedWhere(scope === "all" ? (many ? `in all ${ds.files.length} files` : "")
+      : scope === "file" ? (many ? `in ${f.name} only (${f[`start_${zone}`].slice(0, 16)} to ${f[`end_${zone}`].slice(0, 16)}); choose "All files" to search every file` : "")
+      : `between ${rStart.slice(0, 16)} and ${rEnd.slice(0, 16)} only`);
     setShow("raw");
   });
 
   // step 2: remove them (interpolated if ticked) and smooth; the plot then shows the new data
   const onApply = () => run(async () => {
     const range = cleanRange();
-    const r = await processRun(ds.id, { columns: cols, outlier, smooth, zone, range });
+    const r = await processRun(ds.id, { columns: cols, outlier, smooth, steps, zone, range });
     setOps(r.ops);
-    setHistory((h) => { const kept = h.filter((x) => !x.undone); return [...kept, { n: kept.length + 1, outlier, smooth, range, report: r.report, detectedBefore: detected }]; });   // a new run drops undone ones
+    setHistory((h) => { const kept = h.filter((x) => !x.undone); return [...kept, { n: kept.length + 1, outlier, smooth, steps, range, report: r.report, detectedBefore: detected }]; });   // a new run drops undone ones
     setDetected(null);
     setVersion((v) => v + 1);
     setShow("clean");                               // show the transformed data straight after Apply
@@ -180,9 +186,10 @@ export default function App() {
   // title above the plot: station | file name(s) | time span (zone)
   let title = "";
   if (ds) {
-    const inWin = ds.files.filter((f) => f[`end_${zone}`].slice(0, 19) >= win.start && f[`start_${zone}`].slice(0, 19) <= win.end);
+    const [a, b] = zoom ? zoom.map((x) => String(x).replace("T", " ").slice(0, 19)) : [win.start, win.end];   // what is on screen (follows zoom / pan)
+    const inWin = ds.files.filter((f) => f[`end_${zone}`].slice(0, 19) >= a && f[`start_${zone}`].slice(0, 19) <= b);
     const label = !inWin.length ? ds.files[fileIdx].name : inWin.length === 1 ? inWin[0].name : `${inWin[0].name} ... ${inWin[inWin.length - 1].name} (${inWin.length} files)`;
-    title = `<b>${ds.station || instName(ds.instrument)}</b> | ${label}<br>${win.start.slice(0, 16)} to ${win.end.slice(0, 16)} (${zone.toUpperCase()})`;
+    title = `<b>${ds.station || instName(ds.instrument)}</b> | ${label}<br>${a.slice(0, 16)} to ${b.slice(0, 16)} (${zone.toUpperCase()})`;
   }
 
   const onRelayout = (ev) => {            // zoom: remember the range and ask the backend for finer detail
@@ -203,14 +210,16 @@ export default function App() {
   const onPng = () => Plotly.downloadImage(graph.current, { format: "png", width: 1600, height: view === "stacked" ? Math.max(800, 300 * shown.length) : 800, scale: 1,
     filename: `${base}_${suffix}_${view === "stacked" ? shown.join("") : col}` });
   // legend name of the processed line: says what was applied
-  const procLabel = ops.includes("cl") && ops.includes("sm") ? "outliers removed + smoothed" : ops.includes("sm") ? "smoothed" : "outliers removed";
+  const active = history.filter((h) => !h.undone);
+  const procLabel = [active.some((h) => h.steps?.enabled) && "steps corrected", active.some((h) => h.outlier.method !== "none") && "outliers removed",
+    active.some((h) => h.smooth.method !== "none") && "smoothed"].filter(Boolean).join(" + ") || "cleaned";
 
   // which data an export / CDF view covers: the file shown, or the whole plot window when several days are shown
   const exportQuery = (which) => (mode === "file" && days === 1 ? { which, scope: "file", file: fileIdx } : { which, scope: "window", start: win.start, end: win.end });
   const [cdfOpen, setCdfOpen] = useState(false);
 
   const onSaveSettings = () => {
-    const blob = new Blob([JSON.stringify({ instrument: ds.instrument, station: ds.station, file_time: ds.native, time_shown: zone.toUpperCase(), columns: cols, outlier, smooth, history: history.map((h) => ({ outlier: h.outlier, smooth: h.smooth, range: h.range })) }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ instrument: ds.instrument, station: ds.station, file_time: ds.native, time_shown: zone.toUpperCase(), columns: cols, outlier, smooth, steps, history: history.map((h) => ({ outlier: h.outlier, smooth: h.smooth, steps: h.steps, range: h.range })) }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "cleaning_settings.json"; a.click();
   };
@@ -223,7 +232,7 @@ export default function App() {
         <aside className="overflow-auto border-r border-slate-200 bg-[#FBFBFC] p-4">
           <UploadPanel {...{ files, setFiles, instrument, setInstrument, stations, station, setStation, ds, onUpload, busy }} />
           <Connector done={!!ds} />
-          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, onReset, canRedo, busy, hasRun: canUndo }} />
+          <CleanPanel {...{ ds, methods, zone, cols, setCols, outlier, setOutlier, smooth, setSmooth, steps, setSteps, scope, setScope, rStart, setRStart, rEnd, setREnd, zoom, useZoom, useWindow, onApply, onDetect, detected, detectedWhere, onReset, canRedo, busy, hasRun: canUndo }} />
           <Connector done={canUndo} />
           <ExportPanel {...{ ds, zone, onPng, onSaveSettings }} query={exportQuery} hasRun={canUndo} hasPlot={!!data} onViewCdf={() => setCdfOpen(true)} />
         </aside>
@@ -248,7 +257,7 @@ export default function App() {
             <Stats ds={ds} zone={zone} onDetails={() => setDetails(true)} />
             {details && <DatasetDetails ds={ds} zone={zone} onClose={() => setDetails(false)} />}
             <FileBar {...{ ds, fileIdx, chooseFile, mode, chooseMode, days, chooseDays, step, canPrev, canNext }} />
-            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom }} onGraph={(gd) => (graph.current = gd)} />
+            <PlotCard {...{ ds, datasets, zone, col, setCol, view, setView, show, setShow, shown, data, detected, onRelayout, title, win, procLabel, onUndo, onRedo, canUndo, canRedo, busy, zoom, version }} onGraph={(gd) => (graph.current = gd)} />
             <HistoryTable history={history} />
           </>)}
         </main>

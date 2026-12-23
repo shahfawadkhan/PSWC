@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import factory from "react-plotly.js/factory";
-import Plotly from "plotly.js-basic-dist-min";
+import Plotly from "plotly.js-cartesian-dist-min";
 import { getComponents, getSeries } from "../api";
 import { Spinner } from "../icons";
 import { segWrap, seg, chip, selectCls, instName } from "../ui";

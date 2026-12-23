@@ -56,6 +56,14 @@ export const getSeries = (id, col, range, zone, std = false) => {
 };
 export const getComponents = (id) => request(`/api/datasets/${id}/components`);
 
+// Pi/Pc pulsations for the plot window: q = { band, cols: [..], which: "raw"|"clean", k, start, end, zone }
+export const getPulsations = (id, q) =>
+  request(`/api/datasets/${id}/pulsations?${new URLSearchParams({ ...q, cols: q.cols.join("|") })}`);
+
+// FFT amplitude spectrum of the plot window: q = { cols: [..], which, start, end, zone }
+export const getSpectrum = (id, q) =>
+  request(`/api/datasets/${id}/spectrum?${new URLSearchParams({ ...q, cols: q.cols.join("|") })}`);
+
 // q: { which: "raw"|"clean", scope: "file"|"window"|"all", zone, file, start, end }
 export const csvUrl = (id, q) => `${API}/api/datasets/${id}/csv?${new URLSearchParams(q)}`;
 // Same selection as csvUrl, as a CDF file (ImagCDF 1.3 + ISTP; times always UTC; level 1 raw / level 2 cleaned)
