@@ -7,12 +7,45 @@ and shorter than a third of the analysed time span.
 import numpy as np
 import pandas as pd
 
+from .config import LT_OFFSET_HOURS
+
 BANDS = {  # name: (shortest period s, longest period s, description)
     "Pc1": (0.2, 5, "continuous, 0.2-5 s"), "Pc2": (5, 10, "continuous, 5-10 s"), "Pc3": (10, 45, "continuous, 10-45 s"),
     "Pc4": (45, 150, "continuous, 45-150 s"), "Pc5": (150, 600, "continuous, 150-600 s"),
     "Pi1": (1, 40, "irregular, 1-40 s"), "Pi2": (40, 150, "irregular, 40-150 s"),
 }
 ORDER = ["Pi1", "Pi2", "Pc1", "Pc2", "Pc3", "Pc4", "Pc5"]
+
+# What each type usually looks like (IAGA classes; McPherron 2005, Surv. Geophys. 26:545, and the PSWC pulsation notes).
+# Used to say whether a detected event fits its type. Times are local time (Pakistan, UTC+5), amplitudes for low latitude.
+ABOUT = {
+    "Pi1": "Irregular 1-40 s bursts, mostly at high (auroral) latitudes on the night side; small (tenths of a nT to a few nT), "
+           "so usually weak at Pakistan's low latitude. Pi1B: short bursts at substorm onset, together with Pi2. "
+           "Pi1C: lasts tens of minutes to hours, after midnight to morning.",
+    "Pi2": "Irregular, damped wave trains of 40-150 s lasting 10-15 min, as one or a few bursts, at night around local midnight. "
+           "Low-latitude stations like ours record the cleanest Pi2; used as the timing marker of substorm onset. "
+           "Shares its periods with Pc4: tell them apart by time of day and shape (a short burst that dies out).",
+    "Pc1": "Continuous 0.2-5 s waves, often repeating packets ('pearls'); tiny (0.01-0.1 nT, up to ~1 nT), high and mid "
+           "latitudes, late morning to afternoon, often in storm recovery. Anything much bigger is probably man-made.",
+    "Pc2": "Continuous 5-10 s waves, small (0.1-1 nT), daytime, mainly high latitudes; the least distinct class.",
+    "Pc3": "Continuous 10-45 s waves on the day side, peaking near noon; 0.1 nT to a few nT, often lasting hours. "
+           "Driven by waves from the solar-wind foreshock.",
+    "Pc4": "Continuous 45-150 s waves, usually on the day side; a few nT, tens of minutes to hours (field-line resonances). "
+           "At night, a 45-150 s burst is more often a Pi2.",
+    "Pc5": "Long 150-600 s waves; large (tens to hundreds of nT) but strongest at 60-75 deg magnetic latitude, so weaker here. "
+           "Morning and afternoon, often hours long; common in storms and fast solar wind.",
+}
+# expected local hours (from, to; may wrap midnight), typical largest amplitude at low latitude (nT), duration limits (s)
+TYPICAL = {
+    "Pi1B": dict(hours=(18, 6), when="at night", amp=3, amp_txt="tenths of a nT to a few nT", dur=(None, None), dur_txt=""),
+    "Pi1C": dict(hours=(0, 9), when="after midnight to morning", amp=3, amp_txt="tenths of a nT to a few nT", dur=(None, None), dur_txt=""),
+    "Pi2": dict(hours=(18, 6), when="at night, around local midnight", amp=10, amp_txt="a few nT", dur=(None, 30 * 60), dur_txt="10-15 min"),
+    "Pc1": dict(hours=(9, 18), when="late morning to afternoon", amp=1, amp_txt="0.01-1 nT", dur=(10 * 60, None), dur_txt="tens of minutes to hours"),
+    "Pc2": dict(hours=(6, 18), when="in daytime", amp=1, amp_txt="0.1-1 nT", dur=(10 * 60, None), dur_txt="tens of minutes to hours"),
+    "Pc3": dict(hours=(6, 18), when="in daytime, peaking near noon", amp=5, amp_txt="0.1 nT to a few nT", dur=(10 * 60, None), dur_txt="hours"),
+    "Pc4": dict(hours=(6, 18), when="in daytime", amp=10, amp_txt="a few nT", dur=(10 * 60, None), dur_txt="tens of minutes to hours"),
+    "Pc5": dict(hours=None, when="", amp=None, amp_txt="", dur=(20 * 60, None), dur_txt="hours"),
+}
 
 
 def available(dt, span_s=86400):
@@ -143,6 +176,64 @@ def detect(y, dt, lo_s, hi_s, k=5.0, min_amp=0.05, gaps=None, min_cycles=2):
     return events, float(thr), env
 
 
+def _disturbance(x, step, lo, hi):
+    """Raw-data signs that a 'pulsation' is really a man-made jump (the band filter turns any sudden change into a burst):
+    jump[i] = level after i minus level before i (medians over one long period), and resid = the data (noise smoothed)
+    minus its running median, whose crest factor shows one short box or spike dominating instead of even cycles."""
+    s = pd.Series(x)
+    w = max(2, int(round(hi / step)))
+    jump = (s[::-1].rolling(w).median()[::-1] - s.rolling(w).median().shift(1)).to_numpy()
+    smooth = s.rolling(max(1, int(round(lo / 4 / step))), center=True, min_periods=1).median()
+    resid = (smooth - s.rolling(2 * w + 1, center=True, min_periods=1).median()).to_numpy()
+    return jump, resid, w
+
+
+def _in_hours(h, rng):
+    a, b = rng
+    return a <= h < b if a < b else (h >= a or h < b)
+
+
+def assess(band, e, mid):
+    """Does a detected event look like its pulsation type? Returns (type, verdict, checks).
+    verdict: 'fits' (all checks pass), 'check' (time of day or duration unusual) or 'doubtful' (a raw jump/spike, or far
+    too large). Rules of thumb from the IAGA definitions; they are hints, not proof."""
+    kind = band
+    if band == "Pi1":
+        kind = "Pi1B" if e["duration_s"] <= 15 * 60 else "Pi1C"
+    t, checks = TYPICAL[kind], []
+    hour, hh = mid.hour + mid.minute / 60, mid.strftime("%H:%M LT")       # mid: middle of the event in local time
+    if t["hours"]:
+        ok = _in_hours(hour, t["hours"])
+        tip = {"Pi2": " - in daytime a 40-150 s burst is more likely a Pc4 or a disturbance",
+               "Pc4": " - at night a 45-150 s burst is more often a Pi2 (compare with the Pi2 band)"}.get(kind, "") if not ok else ""
+        checks.append({"ok": ok, "hard": False, "text": f"{hh}: {kind} usually appears {t['when']}{tip}"})
+    lo_d, hi_d = t["dur"]
+    mins = f"{e['duration_s'] / 60:.0f} min" if e["duration_s"] >= 90 else f"{e['duration_s']:.0f} s"
+    if hi_d and e["duration_s"] > hi_d:
+        checks.append({"ok": False, "hard": False, "text": f"lasts {mins}, longer than a {kind} ({t['dur_txt']}) - more like a continuous Pc wave"})
+    elif lo_d and e["duration_s"] < lo_d:
+        checks.append({"ok": False, "hard": False, "text": f"lasts only {mins}; a {kind} usually lasts {t['dur_txt']} - a short burst, maybe a disturbance"})
+    elif t["dur_txt"]:
+        checks.append({"ok": True, "hard": False, "text": f"lasts {mins} (typical {kind}: {t['dur_txt']})"})
+    if kind.startswith("Pi") and e.get("cycles") is not None and e["cycles"] < 2:
+        checks.append({"ok": False, "hard": False, "text": f"only about {e['cycles']:g} cycle at its own period - a single wiggle rather than a wave train"})
+    if t["amp"]:
+        ok = e["amp"] <= t["amp"]
+        far = e["amp"] > 3 * t["amp"]
+        checks.append({"ok": ok, "hard": far, "text": f"{e['amp']:.2f} nT " + ("fits" if ok else "is larger than")
+                       + f" a low-latitude {kind} ({t['amp_txt']})" + (" - check the data (spikes, jumps, calibration)" if not ok else "")})
+    if e.get("jump_ratio", 0) > 2:
+        checks.append({"ok": False, "hard": True, "text": f"the raw data steps by {e['jump']:.1f} nT at {e['jump_t']} - the filter turns a sudden level change into a fake burst"})
+    if e.get("crest", 0) > 4:
+        checks.append({"ok": False, "hard": True, "text": f"one short jump or spike near {e['spike_t']} dominates the raw data, not even wave cycles - clean it first or check the source"})
+    if not any(c["text"].startswith("the raw") or c["text"].startswith("one short") for c in checks):
+        checks.append({"ok": True, "hard": False, "text": "no sudden step or spike in the raw data"})
+    verdict = "doubtful" if any(c["hard"] and not c["ok"] for c in checks) else "check" if not all(c["ok"] for c in checks) else "fits"
+    if verdict == "fits" and kind == "Pi2":
+        checks.append({"ok": True, "hard": False, "text": "possible substorm onset or intensification (Pi2 is the ground marker of onset)"})
+    return kind, verdict, checks
+
+
 def analyse(df, cols, band, k=5.0, offset=pd.Timedelta(0), max_points=4000):
     """Filtered components, spectrogram of the first component and detected events for one band.
     df: UTC table (may be 60 Hz); offset shifts returned times into the zone being shown."""
@@ -159,7 +250,8 @@ def analyse(df, cols, band, k=5.0, offset=pd.Timedelta(0), max_points=4000):
         raise ValueError(f"{band} ({BANDS[band][2]}) cannot be resolved by this data: sampling {dt:g} s over {span / 3600:.1f} h.")
     lo, hi = usable[band]["min_s"], usable[band]["max_s"]
     step = max(dt, lo / 8)                                                    # reduce fast data: >= 8 samples per shortest period
-    out = {"band": band, "min_s": lo, "max_s": hi, "desc": BANDS[band][2], "step_s": step, "components": {}, "events": []}
+    out = {"band": band, "min_s": lo, "max_s": hi, "desc": BANDS[band][2], "about": ABOUT[band], "step_s": step,
+           "components": {}, "events": []}
     all_events = []
     for i, c in enumerate(cols):
         t0, x = _grid(df[c].dropna(), step)
@@ -175,8 +267,18 @@ def analyse(df, cols, band, k=5.0, offset=pd.Timedelta(0), max_points=4000):
         evs, thr, _ = detect(np.where(gaps, 0, y), step, lo, hi, k=k, gaps=near_gap, min_cycles=5 if band.startswith("Pc") else 2)
         idx, v = decimate(pd.Series(y, index=times), max_points)
         out["components"][c] = {**pack(idx + offset, v), "threshold": thr, "rms": float(np.sqrt(np.nanmean(y ** 2)))}
+        if evs:
+            jump, resid, w = _disturbance(xf, step, lo, hi)
         for e in evs:
-            all_events.append({"col": c, "start": times[e["a"]], "end": times[min(e["b"], len(times) - 1)], **e})
+            a, b = e["a"], min(e["b"], len(times) - 1)
+            j0, j1 = max(w, a - w), min(len(xf) - w, b + w)
+            ji = j0 + int(np.nanargmax(np.abs(jump[j0:j1]))) if j1 > j0 else a
+            r = resid[a:b + 1] - np.median(resid[a:b + 1])
+            ri = a + int(np.argmax(np.abs(r)))
+            crest = float(np.abs(r).max() / max(np.sqrt(np.mean(r ** 2)), 1e-9))
+            jv = float(abs(jump[ji])) if np.isfinite(jump[ji]) else 0.0
+            all_events.append({"col": c, "start": times[a], "end": times[b], **e, "jump": jv, "jump_ratio": jv / max(e["amp"], 1e-9),
+                               "jump_at": times[ji], "crest": crest, "spike_at": times[ri]})
         if i == 0:
             sp = spectrogram(np.where(gaps, 0, xf - np.nanmean(xf)), step, lo, hi)
             if sp is not None:
@@ -188,20 +290,34 @@ def analyse(df, cols, band, k=5.0, offset=pd.Timedelta(0), max_points=4000):
     all_events.sort(key=lambda e: e["start"])
     for e in all_events:
         last = out["events"][-1] if out["events"] else None
+        dist = {k: e[k] for k in ("jump", "jump_ratio", "jump_at", "crest", "spike_at")}
         if last and e["start"] <= last["_end"]:
             last["_end"] = max(last["_end"], e["end"])
             last["components"].append(e["col"])
             if e["amp"] > last["amp"]:
                 last.update(amp=e["amp"], period_s=e["period_s"])
+            if e["jump_ratio"] > last["jump_ratio"]:                         # keep the worst raw-data sign of any component
+                last.update({k: dist[k] for k in ("jump", "jump_ratio", "jump_at")})
+            if e["crest"] > last["crest"]:
+                last.update(crest=e["crest"], spike_at=e["spike_at"])
         else:
-            out["events"].append({"_start": e["start"], "_end": e["end"], "components": [e["col"]], "amp": e["amp"], "period_s": e["period_s"]})
+            out["events"].append({"_start": e["start"], "_end": e["end"], "components": [e["col"]], "amp": e["amp"], "period_s": e["period_s"], **dist})
+    lt = pd.Timedelta(hours=LT_OFFSET_HOURS)
     for e in out["events"]:
+        mid = e["_start"] + (e["_end"] - e["_start"]) / 2 + lt
+        e["jump_t"] = str(e.pop("jump_at") + lt)[11:16] + " LT"
+        e["spike_t"] = str(e.pop("spike_at") + lt)[11:16] + " LT"
         e["start"] = str(e.pop("_start") + offset)[:19]
         e["end"] = str(e.pop("_end") + offset)[:19]
         e["duration_s"] = (pd.Timestamp(e["end"]) - pd.Timestamp(e["start"])).total_seconds()
         e["components"] = sorted(set(e["components"]), key=cols.index)
         e["amp"] = round(e["amp"], 3)
         e["period_s"] = round(e["period_s"], 1) if e["period_s"] else None
+        e["freq_hz"] = round(1 / e["period_s"], 5) if e["period_s"] else None
+        e["cycles"] = round(e["duration_s"] / e["period_s"], 1) if e["period_s"] else None
+        e["type"], e["verdict"], e["checks"] = assess(band, e, mid)
+        for k in ("jump", "jump_ratio", "crest", "jump_t", "spike_t"):
+            e.pop(k)
     return out
 
 

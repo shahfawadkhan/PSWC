@@ -12,6 +12,13 @@ const GRID = "#EEF1F5", LINE = "#CBD5E1";
 const COLORS = ["#1F4B99", "#0E7490", "#7C3AED", "#B45309"];
 const SENS = [["High", 3], ["Normal", 5], ["Low", 8]];       // k: how far above the usual band level counts as an event
 const fmtP = (s) => (s >= 60 ? `${+(s / 60).toFixed(1)} min` : `${+s.toFixed(s < 1 ? 2 : 1)} s`);
+const fmtF = (f) => (f >= 1 ? `${+f.toFixed(2)} Hz` : `${+(f * 1000).toFixed(f < 0.01 ? 1 : 0)} mHz`);
+// does the event look like its type (time of day, duration, size, raw-data jumps)? rules of thumb from the IAGA definitions
+const VERDICT = {
+  fits: ["Fits", "bg-emerald-50 text-emerald-700 ring-emerald-200", "rgba(245,158,11,0.10)"],
+  check: ["Check", "bg-amber-50 text-amber-700 ring-amber-200", "rgba(245,158,11,0.10)"],
+  doubtful: ["Doubtful", "bg-rose-50 text-rose-700 ring-rose-200", "rgba(244,63,94,0.07)"],
+};
 
 // Pi/Pc pulsations for the plot window: FFT band-pass of each component, spectrogram and detected events.
 export default function PulsationPanel({ ds, zone, win, hasRun, title, version }) {
@@ -26,6 +33,7 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
   const [k, setK] = useState(5);
   const [res, setRes] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [range, setRange] = useState(null);
+  const [open, setOpen] = useState(null);       // event row whose checks are shown
   const req = useRef(0), graph = useRef(null);
 
   useEffect(() => { setComps(comps0); setRange(null); }, [ds.id]);
@@ -34,7 +42,7 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
     if (!band || !comps.length) return;
     const n = ++req.current; setBusy(true); setErr(""); setRange(null);
     getPulsations(ds.id, { band, cols: comps, which, k, start: win.start, end: win.end, zone })
-      .then((r) => n === req.current && setRes(r)).catch((e) => n === req.current && setErr(e.message))
+      .then((r) => n === req.current && (setRes(r), setOpen(null))).catch((e) => n === req.current && setErr(e.message))
       .finally(() => n === req.current && setBusy(false));
   }, [ds.id, band, comps.join("|"), which, k, win.start, win.end, zone, which === "clean" ? version : 0]);   // cleaned data changed (Apply / Undo / Redo): analyse again
 
@@ -56,7 +64,7 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
     xaxis: { range: xr, type: "date", minallowed: win.start, maxallowed: win.end,   /* type set: with no data yet Plotly would guess "linear" and fail on the time limits */ title: { text: zone === "lt" ? "Time (LT, UTC+5)" : "Time (UTC)", standoff: 6 }, gridcolor: GRID, showline: true,
       linecolor: LINE, ticks: "outside", tickcolor: LINE, anchor: nP + (hasSp ? 1 : 0) > 1 ? `y${nP + (hasSp ? 1 : 0)}` : "y" },   // time axis under the bottom panel
     shapes: (res?.events || []).map((e) => ({ type: "rect", xref: "x", yref: "paper", x0: e.start, x1: e.end, y0: 0, y1: 1,
-      fillcolor: "rgba(245,158,11,0.10)", line: { width: 0 }, layer: "below" })),
+      fillcolor: (VERDICT[e.verdict] || VERDICT.check)[2], line: { width: 0 }, layer: "below" })),
   };
   const traces = [];
   let top = 1;
@@ -86,8 +94,10 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
     else if (ev["xaxis.autorange"]) setRange(null);
   };
   const csv = () => {
-    const rows = [["band", "start", "end", "duration_s", "period_s", "amplitude_nT", "components"],
-      ...(res?.events || []).map((e) => [band, e.start, e.end, e.duration_s, e.period_s ?? "", e.amp, e.components.join(" ")])];
+    const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
+    const rows = [["band", "type", "start", "end", "duration_s", "period_s", "frequency_hz", "cycles", "amplitude_nT", "components", "verdict", "notes"],
+      ...(res?.events || []).map((e) => [band, e.type, e.start, e.end, e.duration_s, e.period_s ?? "", e.freq_hz ?? "", e.cycles ?? "", e.amp,
+        e.components.join(" "), e.verdict, q((e.checks || []).filter((c) => !c.ok).map((c) => c.text).join("; "))])];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" }));
     a.download = `${title.replace(/<[^>]+>/g, "").split("|")[0].trim()}_${band}_events_${zone.toUpperCase()}.csv`; a.click();
@@ -117,6 +127,10 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
         {busy && <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><Spinner className="h-3.5 w-3.5" /> analysing</span>}
       </div>
 
+      {res?.about && res.band === band && (
+        <p className="mt-2 max-w-4xl text-xs leading-relaxed text-slate-500"><span className="font-semibold text-slate-700">{band}:</span> {res.about}</p>
+      )}
+
       {/* step 1: the FFT spectrum of the window shows which pulsations are present; step 2: the chosen band, filtered (inverse FFT) */}
       <FftSpectrum {...{ ds, zone, win, comps, which, version, band, setBand }} />
 
@@ -135,31 +149,52 @@ export default function PulsationPanel({ ds, zone, win, hasRun, title, version }
           {range && <button className={`${secondaryBtn} h-7 text-xs`} onClick={() => setRange(null)}>Show whole window</button>}
           <button className={`${secondaryBtn} ml-auto h-7 text-xs`} disabled={!res.events.length} onClick={csv}><Icon name="download" className="h-3.5 w-3.5" /> Events CSV</button>
         </div>
+        {res.events.length > 0 && <p className="mt-1 text-[11px] text-slate-500">
+          Verdict compares each event with what its type usually looks like (time of day in LT, duration, size at low latitude) and checks the raw data for a sudden step or spike, which the filter turns into a fake burst. These are hints from the IAGA definitions, not proof. Click a verdict for the reasons.</p>}
         {!res.events.length && <p className="mt-2 text-sm text-slate-500">No {band} activity clearly above the usual level in this window.</p>}
         {res.events.length > 0 && (
           <div className="mt-2 max-h-72 overflow-auto rounded-xl ring-1 ring-slate-200">
-            <table className="w-full text-xs">
+            <table className="w-full whitespace-nowrap text-xs">
               <thead className="sticky top-0 bg-slate-50 text-left text-[10.5px] uppercase tracking-wider text-slate-500">
-                <tr>{["#", `Start (${zone.toUpperCase()})`, "End", "Duration", "Period", "Peak amplitude", "Components", ""].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
+                <tr>{["#", "Type", `Start (${zone.toUpperCase()})`, "End", "Duration", "Period", "Frequency", "Cycles", "Peak amplitude", "Components", "Verdict", ""].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {res.events.map((e, i) => (
+                {res.events.map((e, i) => { const [vt, vc] = VERDICT[e.verdict] || VERDICT.check; return [
                   <tr key={i} className="hover:bg-amber-50/40">
                     <td className="px-3 py-1.5 text-slate-400">{i + 1}</td>
+                    <td className="px-3 py-1.5 font-semibold text-slate-700">{e.type || band}</td>
                     <td className="px-3 py-1.5 font-mono">{e.start.replace("T", " ")}</td>
                     <td className="px-3 py-1.5 font-mono">{e.end.slice(11)}</td>
                     <td className="px-3 py-1.5 font-mono">{fmtP(e.duration_s)}</td>
                     <td className="px-3 py-1.5 font-mono">{e.period_s ? fmtP(e.period_s) : "—"}</td>
+                    <td className="px-3 py-1.5 font-mono">{e.freq_hz ? fmtF(e.freq_hz) : "—"}</td>
+                    <td className="px-3 py-1.5 font-mono">{e.cycles ?? "—"}</td>
                     <td className="px-3 py-1.5 font-mono">{e.amp.toFixed(2)} nT</td>
                     <td className="px-3 py-1.5">{e.components.join(", ")}</td>
+                    <td className="px-3 py-1.5">
+                      <button onClick={() => setOpen(open === i ? null : i)} title="Show the reasons"
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${vc}`}>{e.verdict === "fits" ? `${vt} ${e.type}` : vt} {open === i ? "▴" : "▾"}</button>
+                    </td>
                     <td className="px-3 py-1.5 text-right">
                       <button className="font-semibold text-brand-700 hover:underline" onClick={() => {
                         const pad = Math.max(e.duration_s, 120) * 1000, a = new Date(e.start.replace(" ", "T") + "Z").getTime() - pad, b = new Date(e.end.replace(" ", "T") + "Z").getTime() + pad;
                         setRange([new Date(a).toISOString().slice(0, 19).replace("T", " "), new Date(b).toISOString().slice(0, 19).replace("T", " ")]);
                       }}>Zoom</button>
                     </td>
-                  </tr>
-                ))}
+                  </tr>,
+                  open === i && (
+                    <tr key={`${i}c`} className="bg-slate-50/70">
+                      <td />
+                      <td colSpan={11} className="whitespace-normal px-3 py-2">
+                        <ul className="space-y-0.5">
+                          {(e.checks || []).map((c, j) => (
+                            <li key={j} className={c.ok ? "text-slate-600" : c.hard ? "text-rose-700" : "text-amber-700"}>
+                              <span className="mr-1.5 font-bold">{c.ok ? "✓" : "✗"}</span>{c.text}</li>
+                          ))}
+                        </ul>
+                      </td>
+                    </tr>
+                  )]; })}
               </tbody>
             </table>
           </div>
